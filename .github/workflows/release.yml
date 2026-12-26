@@ -20,7 +20,10 @@ jobs:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Settings > Secrets and variables > Actions: KEYSTORE_PASSWORD kiritilmagan"; exit 1; }
-          keytool -list -keystore android/release.keystore -storepass:env KEYSTORE_PASSWORD > /dev/null
+          # A phone's clipboard easily adds a space or a line break; the password has none.
+          KEYSTORE_PASSWORD="$(tr -d '[:space:]' <<< "$KEYSTORE_PASSWORD")"
+          [ ${#KEYSTORE_PASSWORD} -eq 48 ] || { echo "::error::KEYSTORE_PASSWORD 48 belgi emas: parol to'liq nusxalanmagan yoki boshqa matn qo'yilgan"; exit 1; }
+          keytool -list -keystore android/release.keystore -storepass:env KEYSTORE_PASSWORD > /dev/null || { echo "::error::KEYSTORE_PASSWORD 48 belgi, lekin imzo kalitini ochmadi"; exit 1; }
       - uses: actions/setup-java@v6
         with: {distribution: temurin, java-version: 21}
       - uses: actions/setup-python@v7
@@ -30,7 +33,7 @@ jobs:
       - run: ./gradlew :app:testDebugUnitTest
         working-directory: android
       - run: deployment/scripts/e2e.sh
-      - run: ./gradlew :app:assembleRelease
+      - run: KEYSTORE_PASSWORD="$(tr -d '[:space:]' <<< "$KEYSTORE_PASSWORD")" ./gradlew :app:assembleRelease
         working-directory: android
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
