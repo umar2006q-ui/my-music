@@ -203,7 +203,7 @@ async def lyrics_services():
             {"text": t, "start": s, "end": e, "type": "word"} for t, s, e in
             [("春", .14, .32), ("が", .34, .48), ("来た", .48, .76), ("。", .76, .76), ("花", .9, 1.1), ("が", 3, 3.2)]]})
 
-    app = web.Application()
+    app = web.Application(client_max_size=50 * 1024**2)
     app.add_routes([web.get("/api/search", search), web.post("/openai/v1/audio/transcriptions", listen),
                     web.post("/v1/speech-to-text", listen)])
     async with TestServer(app) as server:
