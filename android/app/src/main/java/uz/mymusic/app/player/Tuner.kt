@@ -75,6 +75,10 @@ class Leveler : BaseAudioProcessor() {
         val count = inputBuffer.remaining() / 2
         if (count == 0) return
         val output = replaceOutputBuffer(count * 2)
+        if (!enabled && gain == 1f) {
+            output.put(inputBuffer).flip()
+            return
+        }
         if (fresh) { fresh = false; energy = 0.0; samples = 0; peak = 0f }
         val start = inputBuffer.position()
         var sum = 0.0
