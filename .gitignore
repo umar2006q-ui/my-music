@@ -1,0 +1,12 @@
+.env
+/data/
+/keys/
+__pycache__/
+.pytest_cache/
+.venv/
+*.zip
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.kotlin/
+.idea/

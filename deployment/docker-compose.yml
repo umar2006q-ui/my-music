@@ -1,0 +1,35 @@
+name: mymusic
+services:
+  app:
+    build:
+      context: ..
+      dockerfile: deployment/Dockerfile
+    restart: unless-stopped
+    env_file: ../.env
+    environment:
+      PUBLIC_URL: https://${DOMAIN:?DOMAIN .env faylida kerak}
+      # The API port is not published, so only Caddy can set the forwarded address.
+      FORWARDED_ALLOW_IPS: "*"
+    volumes:
+      - data:/app/data
+      - keys:/app/keys
+    stop_grace_period: 30s
+    logging: &logs
+      options: {max-size: 10m, max-file: "3"}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    logging: *logs
+
+volumes:
+  data:
+  keys:
+  caddy:
