@@ -1,0 +1,43 @@
+# Every change of the app on main becomes a signed release; installed apps find it through GitHub Releases.
+name: Android release
+on:
+  push:
+    branches: [main]
+    paths: ["android/**", ".github/workflows/release.yml"]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: release
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      BUILD_NUMBER: ${{ github.run_number }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the signing password
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          [ -n "$KEYSTORE_PASSWORD" ] || { echo "::error::Settings > Secrets and variables > Actions: KEYSTORE_PASSWORD kiritilmagan"; exit 1; }
+          keytool -list -keystore android/release.keystore -storepass:env KEYSTORE_PASSWORD > /dev/null
+      - uses: actions/setup-java@v6
+        with: {distribution: temurin, java-version: 21}
+      - uses: actions/setup-python@v7
+        with: {python-version: "3.12", cache: pip, cache-dependency-path: "requirements*.txt"}
+      - uses: gradle/actions/setup-gradle@v6
+      - run: pip install -r requirements-dev.txt
+      - run: ./gradlew :app:testDebugUnitTest
+        working-directory: android
+      - run: deployment/scripts/e2e.sh
+      - run: ./gradlew :app:assembleRelease
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk my-music.apk
+          gh release create "v1.0.$BUILD_NUMBER" my-music.apk --title "MY MUSIC 1.0.$BUILD_NUMBER" --notes "$(head -1 <<< "$NOTES")" --target "$GITHUB_SHA" --latest

@@ -1,0 +1,135 @@
+package uz.mymusic.app
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.Shader
+import android.os.Looper
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.testing.WorkManagerTestInitHelper
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import uz.mymusic.app.data.Options
+import uz.mymusic.app.data.TrackMeta
+import uz.mymusic.app.data.TrackState
+import uz.mymusic.app.player.PlayerController
+import uz.mymusic.app.player.PlayerState
+import uz.mymusic.app.player.QueueItem
+import uz.mymusic.app.sync.Scheduler
+import uz.mymusic.app.ui.AppViewModel
+import uz.mymusic.app.ui.MyMusicTheme
+import uz.mymusic.app.update.Updater
+import java.io.File
+
+/** Walks through the screens like a user and saves a picture of each to build/screens. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(qualifiers = "w400dp-h860dp-xhdpi")
+class ScreensTest {
+    @get:Rule val ui = createAndroidComposeRule<ComponentActivity>()
+    private val f = Fixture()
+
+    private val songs = listOf(
+        "Bahor keldi" to "Yulduz", "Yomg'irli kecha" to "Sardor", "Дождь в Ташкенте" to "Дилноза", "Sog'inch" to "Yulduz",
+        "Tungi shahar" to "Bobur va do'stlari", "Juda uzun nomli qo'shiq, bitta qatorga sig'maydi" to "Nilufar", "Samarqand" to "Sardor",
+    )
+
+    private fun until(condition: () -> Boolean) {
+        repeat(500) {
+            if (condition()) return
+            shadowOf(Looper.getMainLooper()).idle()
+            ui.waitForIdle()
+            Thread.sleep(10)
+        }
+        error("timed out")
+    }
+
+    private fun shot(name: String) {
+        ui.waitForIdle()
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        file.outputStream().use { ui.onRoot().captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    private fun art(id: String, from: Int, to: Int) {
+        val bitmap = Bitmap.createBitmap(400, 400, Bitmap.Config.ARGB_8888)
+        val paint = Paint().apply { shader = LinearGradient(0f, 0f, 400f, 400f, from, to, Shader.TileMode.CLAMP) }
+        Canvas(bitmap).apply { drawPaint(paint); drawCircle(260f, 150f, 90f, Paint().apply { color = 0x55FFFFFF }) }
+        f.files.cover(id).outputStream().use { bitmap.compress(Bitmap.CompressFormat.JPEG, 90, it) }
+    }
+
+    @Test
+    fun walkThrough() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(f.context)
+        val ids = songs.indices.map { "%064x".format(it * 0x1357L + 1).reversed() }
+        runBlocking {
+            f.dao.upsert(songs.mapIndexed { i, (title, artist) ->
+                TrackMeta(ids[i], i + 1L, title, artist, "Albom", 187.0 + i * 13, "mp3", 7_340_032, i.toLong(), false, "$title $artist".lowercase())
+            })
+            ids.take(6).forEach { f.dao.setState(it, TrackState.DONE) }
+        }
+        art(ids[5], Color.rgb(230, 120, 80), Color.rgb(60, 20, 90))
+        art(ids[3], Color.rgb(40, 160, 170), Color.rgb(20, 30, 90))
+        val controller = PlayerController(f.context, f.files)
+        val vm = AppViewModel(
+            f.dao, f.api, f.prefs, Scheduler(f.context, f.prefs), Updater(f.context, f.http, f.prefs), f.engine(), controller, f.files,
+        )
+        ui.setContent { MyMusicTheme { AppUi(vm) } }
+        until { vm.library.value?.size == 6 }
+        shot("1-home")
+
+        controller.state.value = PlayerState(ids.take(6).mapIndexed { i, id -> QueueItem(id, songs[i].first, songs[i].second) }, 5, duration = 252_000)
+        shot("2-home-mini-player")
+
+        ui.onNodeWithContentDescription("${songs[4].first}: amallar").performClick()
+        shot("3-track-menu")
+        ui.onNodeWithText("Sevimlilarga qo'shish").performClick()
+        until { vm.library.value!!.any { it.favorite } }
+
+        ui.onNodeWithContentDescription("Kutubxona").performClick()
+        ui.onNodeWithText("Ijrochilar").performClick()
+        shot("4-artists")
+        ui.onNodeWithText("Playlistlar").performClick()
+        ui.runOnUiThread { vm.createPlaylist("Yo'lda") }
+        until { vm.playlists.value.size == 1 }
+        shot("5-playlists")
+
+        ui.onNodeWithContentDescription("Qidiruv").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("ДОЖДЬ")
+        ui.onNodeWithText("Дождь в Ташкенте").assertExists()
+        shot("6-search")
+
+        ui.onNodeWithContentDescription("Yuklashlar").performClick()
+        ui.onNodeWithText("Samarqand").assertExists()
+        shot("7-downloads")
+
+        ui.onNodeWithContentDescription("Sozlamalar").performClick()
+        shot("8-settings")
+        ui.onNodeWithText("Faqat Wi-Fi orqali").performClick()
+        until { vm.options.value.wifiOnly }
+        assertEquals(Options(1024, true), runBlocking { f.prefs.options.first() })
+
+        ui.onAllNodesWithText(songs[5].first).onFirst().performClick()
+        shot("9-now-playing")
+    }
+}
