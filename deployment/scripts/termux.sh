@@ -21,7 +21,12 @@ cd "$(dirname "$0")/../.."
 exec 9> .termux.lock
 flock -n 9 || { echo "Server allaqachon ishlayapti."; exit 1; }
 if [ ! -f .env ]; then
-    until [[ ${token:-} =~ ^[0-9]+:[A-Za-z0-9_-]{30,}$ ]]; do read -rsp "Bot tokeni (@BotFather, yozganda ko'rinmaydi): " token; echo; done
+    # Found anywhere in the input: a phone keyboard easily adds a stray letter before the paste.
+    until [[ ${input:-} =~ [0-9]{6,}:[A-Za-z0-9_-]{35} ]]; do
+        [ -z "${input+x}" ] || echo "Bu token emas: ${#input} ta belgi keldi. Token 123456789:AAE... ko'rinishida bo'ladi."
+        read -rsp "Bot tokeni (joylang va Enter bosing, ekranda ko'rinmaydi): " input; echo
+    done
+    token=${BASH_REMATCH[0]}; echo "Token qabul qilindi."
     until [[ ${owner:-} =~ ^[0-9]+$ ]]; do read -rp "Telegram ID raqamingiz (@userinfobot): " owner; done
     (umask 077; printf '%s\n' "BOT_TOKEN=$token" "OWNER_ID=$owner" \
         "PUBLIC_URL=http://127.0.0.1:8000" "API_HOST=127.0.0.1" > .env)
