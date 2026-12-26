@@ -1,9 +1,12 @@
 """An in-memory Telegram: no test ever touches the network or a real account."""
 import asyncio
 import io
+from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
+from aiohttp import web
+from aiohttp.test_utils import TestServer
 from mutagen.easyid3 import EasyID3
 from telethon import errors
 from telethon.tl.types import (
@@ -169,3 +172,39 @@ class FakeClient:
                 self.world.break_after = None
                 raise ConnectionError("dropped")
             yield data[start:start + request_size]
+
+
+@asynccontextmanager
+async def lyrics_services():
+    """LRCLIB, Groq and ElevenLabs on localhost. Yields the address and a dict that records and steers them."""
+    state = {"calls": [], "fail": None}
+
+    async def search(request):
+        state["calls"].append(dict(request.query))
+        name, artist = request.query["track_name"], request.query["artist_name"]
+        return web.json_response([
+            {"trackName": name, "artistName": artist, "duration": 200.0, "syncedLyrics": "[00:01.00] boshqa"},
+            {"trackName": name, "artistName": artist, "duration": 60.0, "syncedLyrics": f"[00:01.00] {name}"},
+        ] if name.startswith("song") else [])
+
+    async def listen(request):
+        form = await request.post()
+        fields = {k: v for k, v in form.items() if k != "file"}
+        state["calls"].append({**fields, "bytes": len(form["file"].file.read())})
+        key = request.headers.get("xi-api-key") or request.headers["Authorization"].removeprefix("Bearer ")
+        if state["fail"]:
+            code, body = state["fail"]
+            return web.json_response(body, status=code, headers={"Retry-After": "7"})
+        if key.startswith("gsk_"):
+            return web.json_response({"language": "uzbek", "segments": [
+                {"start": 1.5, "text": " Bahor keldi", "no_speech_prob": 0.1}, {"start": 9, "text": " Thanks!", "no_speech_prob": 0.9}]})
+        # The shape of a real Scribe v3 answer.
+        return web.json_response({"language_code": "jpn", "words": [
+            {"text": t, "start": s, "end": e, "type": "word"} for t, s, e in
+            [("春", .14, .32), ("が", .34, .48), ("来た", .48, .76), ("。", .76, .76), ("花", .9, 1.1), ("が", 3, 3.2)]]})
+
+    app = web.Application()
+    app.add_routes([web.get("/api/search", search), web.post("/openai/v1/audio/transcriptions", listen),
+                    web.post("/v1/speech-to-text", listen)])
+    async with TestServer(app) as server:
+        yield str(server.make_url("")).rstrip("/"), state

@@ -20,6 +20,7 @@ class MusicOut(BaseModel):
     filename: str
     published_at: datetime
     revision: int
+    lyrics_version: int
     processing_status: str = Field(exclude=True)
 
     @computed_field
@@ -56,6 +57,26 @@ class Updates(BaseModel):
     cursor: int
     has_more: bool
     items: list[MusicOut]
+
+
+class LyricsOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    source: str
+    language: str
+    text: str
+
+
+Sha = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+class PlaylistBackup(BaseModel):
+    name: str = Field(max_length=200)
+    tracks: list[Sha] = Field(max_length=50_000)
+
+
+class Backup(BaseModel):
+    favorites: list[Sha] = Field(max_length=50_000)
+    playlists: list[PlaylistBackup] = Field(max_length=1000)
 
 
 class RegisterIn(BaseModel):

@@ -13,6 +13,7 @@ SEARCH = "🔍 Musiqa qidirish"
 DELETE = "🗑 Musiqani o'chirish"
 RETRY = "♻️ Xatolarni qayta yuklash"
 STORAGE = "💾 Xotira"
+LYRICS = "📝 Subtitrlar"
 DEVICES = "📱 API va qurilmalar"
 HEALTH = "❤️ Tizim holati"
 ERRORS = "⚠️ Xatolar jurnali"
@@ -21,7 +22,7 @@ DISCONNECT = "❌ Akkauntni uzish"
 
 MENU = [
     [CONNECT, ACCOUNT], [API_SETTINGS, CHANNEL], [START], [PAUSE, RESUME], [SYNC, LIBRARY],
-    [SEARCH, DELETE], [RETRY, STORAGE], [DEVICES, HEALTH], [ERRORS, BACKUP], [DISCONNECT],
+    [SEARCH, DELETE], [RETRY, STORAGE], [LYRICS], [DEVICES, HEALTH], [ERRORS, BACKUP], [DISCONNECT],
 ]
 
 

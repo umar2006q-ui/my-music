@@ -3,8 +3,8 @@ import logging
 import re
 from datetime import datetime, timezone
 
-# Bot tokens, Telethon string sessions, API hashes and bearer tokens.
-_SECRETS = re.compile(r"\d{6,}:[\w-]{30,}|\b1[\w-]{200,}={0,2}|\b[0-9a-f]{32}\b|(?<=Bearer )\S+", re.I)
+# Bot tokens, speech recognition keys, Telethon string sessions, API hashes and bearer tokens.
+_SECRETS = re.compile(r"\b(?:gsk|sk)_\w{16,}|\d{6,}:[\w-]{30,}|\b1[\w-]{200,}={0,2}|\b[0-9a-f]{32}\b|(?<=Bearer )\S+", re.I)
 
 
 def redact(text: str) -> str:

@@ -9,6 +9,7 @@ from backend.services import library
 from backend.telegram.service import TelegramService, make_client
 from backend.workers.collector import Collector
 from backend.workers.downloader import Downloader
+from backend.workers.lyrics import LyricsWorker
 
 log = logging.getLogger(__name__)
 
@@ -23,6 +24,7 @@ class App:
         self.tg = TelegramService(self.db, client_factory)
         self.downloader = Downloader(settings, self.db, self.tg)
         self.collector = Collector(self.db, self.tg, self.downloader.wake.set)
+        self.lyrics = LyricsWorker(settings, self.db, self.downloader, self.notify)
         self.tg.notify = self.notify
         self.send = None  # set by the bot
         self.restart = asyncio.Event()
@@ -60,6 +62,7 @@ class App:
         jobs = {
             "telegram": self.tg.supervise(), "collector": self.collector.run(),
             "downloader": self.downloader.run(), "maintenance": self.maintain(),
+            "lyrics": self.lyrics.run(),
         }
         self.tasks = {name: asyncio.create_task(job, name=name) for name, job in jobs.items()}
 

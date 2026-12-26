@@ -1,3 +1,4 @@
+import json
 import logging
 import shutil
 import time
@@ -11,7 +12,7 @@ from sqlalchemy import select, text
 
 from backend.api import schemas as sc
 from backend.database.db import current_revision
-from backend.database.models import Device, DeviceFile, Music, utcnow
+from backend.database.models import Device, DeviceFile, Lyrics, Music, Setting, utcnow
 from backend.services import devices, library
 
 log = logging.getLogger("backend.api")
@@ -142,6 +143,34 @@ def create_api(app) -> FastAPI:
         # FileResponse answers Range requests, so interrupted downloads resume.
         return FileResponse(path, media_type=music.mime_type, filename=music.filename,
                             headers={"ETag": f'"{music.sha256}"', "X-Content-SHA256": music.sha256})
+
+    @api.get("/api/v1/music/{music_id}/lyrics", response_model=sc.LyricsOut)
+    async def get_lyrics(music: Ready):
+        async with db.read() as s:
+            row = await s.get(Lyrics, music.id)
+        if row is None or not row.text:
+            raise HTTPException(404, "No lyrics")
+        return row
+
+    @api.post("/api/v1/music/{music_id}/lyrics", status_code=202)
+    async def redo_lyrics(music: Ready):
+        if not await app.lyrics.again(music.id):
+            raise HTTPException(409, "No speech recognition key")
+
+    @api.put("/api/v1/device/backup", status_code=204)
+    async def save_backup(device: Auth, body: sc.Backup):
+        """Favourites and playlists live on the phone only; this copy survives the phone."""
+        await db.set(f"phone:{device.id}", json.dumps({"saved_at": utcnow().timestamp(), "data": body.model_dump()}))
+
+    @api.get("/api/v1/device/backup", response_model=sc.Backup)
+    async def get_backup(device: Auth):
+        """The newest copy, another phone's first: a new phone asks before it has anything of its own."""
+        async with db.read() as s:
+            rows = list(await s.scalars(select(Setting).where(Setting.key.startswith("phone:"))))
+        if not rows:
+            raise HTTPException(404, "No backup")
+        own = f"phone:{device.id}"
+        return max(((row.key != own, json.loads(row.value)) for row in rows), key=lambda r: (r[0], r[1]["saved_at"]))[1]["data"]
 
     @api.get("/api/v1/sync/status")
     async def sync_status(device: Auth):

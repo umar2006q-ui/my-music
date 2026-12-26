@@ -15,8 +15,9 @@ from sqlalchemy import select
 
 from backend.app import App
 from backend.bot import ui
+from backend.bot.account import forget
 from backend.database.models import ErrorLog
-from backend.services import backup, devices, library
+from backend.services import backup, devices, library, transcribe
 from backend.telegram.service import CHANNEL_LINK, LoginError
 
 router = Router()
@@ -30,6 +31,7 @@ FIELDS = {"title": "nomi", "artist": "ijrochisi", "album": "albomi"}
 
 class Ask(StatesGroup):
     link = State()
+    lyrics_key = State()
     search = State()
     edit = State()
     restore = State()
@@ -318,6 +320,63 @@ async def set_retention(call: CallbackQuery, app: App):
     await call.answer(f"Saqlandi: {'doim saqlanadi' if days == '0' else days + ' kun'}", show_alert=True)
 
 
+# --- lyrics ---
+
+@router.message(F.text == ui.LYRICS)
+async def lyrics(message: Message, app: App):
+    data, off = await app.lyrics.stats(), await app.db.get("lyrics_off") == "1"
+    key, blocked = await app.db.get_secret("lyrics_key"), await app.db.get("lyrics_blocked")
+    service = {"groq": "Groq (Whisper)", "elevenlabs": "ElevenLabs (Scribe)"}.get(transcribe.provider(key or ""))
+    text = (f"Subtitrli qo'shiqlar: {data['done']}\nTekshirilmoqda: {data['queued']}\n"
+            f"Bepul bazada yo'q: {data['missing']} ({data['missing_seconds'] / 3600:.1f} soat audio)\n"
+            f"So'zi yo'q: {data['none']}\nXato: {data['failed']}\n\n"
+            f"Eshitib yozish: {service + (' — to‘xtagan, kalitni tekshiring' if blocked else '') if service else 'yoqilmagan'}"
+            f"{chr(10) + 'Subtitrlar o‘chirib qo‘yilgan' if off else ''}")
+    if not service:
+        text += "\n\nBepul bazada yo'q qo'shiqlarni sun'iy intellekt eshitib yozishi uchun kalit kiriting."
+    await message.answer(text, reply_markup=ui.buttons(
+        [("🔑 Kalit kiritish", "lyr:key")] + ([("Kalitni o'chirish", "lyr:nokey")] if key else []),
+        [("♻️ Qayta urinish", "lyr:retry")] if data["failed"] or blocked else [],
+        [("▶️ Yoqish" if off else "⏸ To'xtatish", "lyr:switch")]))
+
+
+@router.callback_query(F.data == "lyr:key")
+async def lyrics_key_ask(call: CallbackQuery, state: FSMContext):
+    await call.answer()
+    await state.set_state(Ask.lyrics_key)
+    await call.message.answer(
+        "Kalitni yuboring (xabaringiz darhol o'chiriladi):\n\n"
+        "• Groq, gsk_… bilan boshlanadi: console.groq.com/keys\n"
+        "• ElevenLabs, sk_… bilan boshlanadi: elevenlabs.io → API Keys. Pullik, taxminan $0.20 / soat audio\n\n"
+        "Bepul bazada topilmagan qo'shiqlar shu xizmatga yuboriladi va u matnini yozib beradi.")
+
+
+@router.message(Ask.lyrics_key, F.text)
+async def lyrics_key_set(message: Message, state: FSMContext, app: App):
+    await forget(message)
+    key = message.text.strip()
+    if transcribe.provider(key) is None or not key.isascii() or len(key.split()) != 1:
+        await message.answer("❌ Bu kalit emas. Kalit gsk_ yoki sk_ bilan boshlanadi. Qayta yuboring:")
+        return
+    await state.set_state(None)
+    await app.lyrics.set_key(key)
+    await message.answer("✅ Kalit shifrlab saqlandi. Subtitrlar birma-bir yozilmoqda.")
+
+
+@router.callback_query(F.data.in_({"lyr:nokey", "lyr:retry", "lyr:switch"}))
+async def lyrics_action(call: CallbackQuery, app: App):
+    await call.answer("✅ Bajarildi")
+    if call.data == "lyr:nokey":
+        await app.lyrics.set_key(None)
+    elif call.data == "lyr:retry":
+        await app.lyrics.reset()
+    else:
+        await app.db.set("lyrics_off", None if await app.db.get("lyrics_off") == "1" else "1")
+        app.lyrics.wake.set()
+    await call.message.delete()
+    await lyrics(call.message, app)
+
+
 @router.message(F.text == ui.DEVICES)
 async def device_list(message: Message, app: App):
     active = await devices.active(app.db)
@@ -354,7 +413,8 @@ async def unpair(call: CallbackQuery, app: App):
 
 @router.message(F.text == ui.HEALTH)
 async def health(message: Message, app: App):
-    names = {"telegram": "Telegram aloqasi", "collector": "Kanal kuzatuvi", "downloader": "Yuklovchi", "maintenance": "Xizmat ishlari"}
+    names = {"telegram": "Telegram aloqasi", "collector": "Kanal kuzatuvi", "downloader": "Yuklovchi", "maintenance": "Xizmat ishlari",
+             "lyrics": "Subtitr yaratish"}
     lines = [f"{'🟢' if ok else '🔴'} {names[name]}" for name, ok in app.worker_health().items()]
     disk = shutil.disk_usage(app.settings.data_dir)
     lines += [f"{'🟢' if app.tg.connected else '🔴'} Shaxsiy akkaunt", "🟢 Bot va baza",

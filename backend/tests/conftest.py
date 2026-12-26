@@ -8,12 +8,18 @@ from backend.api.server import create_api
 from backend.app import App
 from backend.config import Settings
 from backend.database.models import Base, Music, utcnow
-from backend.services import devices
+from backend.services import devices, transcribe
 from backend.tests.fakes import LINK, FakeClient, World
 
 OWNER = 111
 # The suite runs on SQLite; set TEST_DATABASE_URL to run it on PostgreSQL as well.
 PG = os.environ.get("TEST_DATABASE_URL", "")
+
+
+@pytest.fixture(autouse=True)
+def no_internet(monkeypatch):
+    for name in ("LRCLIB", "GROQ", "ELEVENLABS"):
+        monkeypatch.setattr(transcribe, name, "http://127.0.0.1:9")
 
 
 @pytest.fixture

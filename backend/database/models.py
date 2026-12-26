@@ -95,9 +95,26 @@ class Music(Base):
     revision: Mapped[int] = mapped_column(BigInteger, default=0, index=True)
     created_at: Mapped[datetime] = mapped_column(default=utcnow)
     synced_at: Mapped[datetime | None]
+    # Grows whenever the song's text changes; 0 means it has none.
+    lyrics_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
 
     def refresh_search(self) -> None:
         self.search_text = " ".join([self.title, self.artist, self.album, self.filename]).casefold()
+
+
+class Lyrics(Base):
+    """The synced text (LRC) of one song. A song without a row was not looked at yet."""
+
+    __tablename__ = "lyrics"
+    music_id: Mapped[int] = mapped_column(ForeignKey("music.id", ondelete="CASCADE"), primary_key=True)
+    # pending | missing | done | none | failed
+    status: Mapped[str] = mapped_column(String(16), default="pending")
+    source: Mapped[str] = mapped_column(String(16), default="")
+    language: Mapped[str] = mapped_column(String(32), default="")
+    text: Mapped[str] = mapped_column(Text, default="")
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    next_attempt_at: Mapped[datetime] = mapped_column(default=utcnow)
+    error: Mapped[str | None] = mapped_column(Text)
 
 
 class Device(Base):
