@@ -20,7 +20,7 @@ Skript Docker'ni o'rnatadi, token va ID so'raydi, hammasini ishga tushiradi. Ser
 
 Serverni yangilash: `sudo ./deployment/scripts/update.sh`.
 
-PostgreSQL kerak bo'lsa: `.env` da `POSTGRES_PASSWORD` ni to'ldiring va compose'ga `-f deployment/docker-compose.postgres.yml` ni qo'shing. SQLite bazasi o'zi ko'chmaydi: importni qaytadan boshlaysiz.
+PostgreSQL kerak bo'lsa: `.env` da `POSTGRES_PASSWORD` ni to'ldiring va `sudo ./deployment/scripts/compose.sh up -d` ni ishga tushiring. SQLite bazasi o'zi ko'chmaydi: importni qaytadan boshlaysiz.
 
 ## Bot
 

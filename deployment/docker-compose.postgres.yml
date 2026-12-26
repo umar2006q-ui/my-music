@@ -1,4 +1,4 @@
-# Optional: docker compose -f docker-compose.yml -f docker-compose.postgres.yml up -d
+# Used by scripts/compose.sh when POSTGRES_PASSWORD is set.
 services:
   app:
     environment:

@@ -1,7 +1,7 @@
 # Muammolar
 
 Avval botda **Tizim holati** va **Xatolar jurnali** ni ko'ring. Server logi:
-`docker compose --env-file .env -f deployment/docker-compose.yml logs --tail 100 app`
+`sudo ./deployment/scripts/compose.sh logs --tail 100 app`
 
 | Belgi | Sabab va yechim |
 |---|---|

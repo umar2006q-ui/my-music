@@ -11,5 +11,5 @@ if [ ! -f .env ]; then
     (umask 077; sed -e "s|^BOT_TOKEN=.*|BOT_TOKEN=$token|" -e "s|^OWNER_ID=.*|OWNER_ID=$owner|" \
         -e "s|^DOMAIN=.*|DOMAIN=${domain:-${ip//./-}.sslip.io}|" .env.example > .env)
 fi
-docker compose --env-file .env -f deployment/docker-compose.yml up -d --build
+deployment/scripts/compose.sh up -d --build
 echo "Tayyor. Telegramda botingizga /start yuboring."

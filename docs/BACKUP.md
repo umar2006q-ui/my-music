@@ -5,7 +5,7 @@
 Sessiya ochilishi uchun o'sha **shifrlash kaliti** kerak. Uni alohida saqlang:
 
 ```bash
-docker compose --env-file .env -f deployment/docker-compose.yml exec -T app cat keys/master.key
+sudo ./deployment/scripts/compose.sh exec -T app cat keys/master.key
 ```
 
 Kalit yo'qolsa, kutubxona baribir tiklanadi, faqat akkauntni qayta ulaysiz.
