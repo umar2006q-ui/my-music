@@ -1,10 +1,12 @@
 import asyncio
 import logging
+import re
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
 from telethon import TelegramClient, errors
 from telethon.sessions import StringSession
+from telethon.tl import types
 from telethon.tl.types import InputPeerChannel
 
 from backend.database.db import Database
@@ -12,6 +14,10 @@ from backend.database.models import Channel
 
 log = logging.getLogger(__name__)
 LOGIN_TIMEOUT = 300
+# Public, invite and private post links; a bare word is not enough, it could be anything the owner typed.
+CHANNEL_LINK = re.compile(
+    r"\b(?:t|telegram)\.me/(?:c/(?P<id>\d+)|(?:\+|joinchat/)(?P<invite>[\w-]+)|(?:s/)?(?P<name>[A-Za-z]\w{3,}))"
+    r"|^@(?P<at>[A-Za-z]\w{3,})$")
 
 
 def make_client(session: str, api_id: int, api_hash: str) -> TelegramClient:
@@ -236,25 +242,36 @@ class TelegramService:
 
     # --- channels ---
 
-    async def list_channels(self) -> list[tuple[int, str]]:
+    async def select_channel(self, link: str) -> Channel:
+        """Opens exactly the channel the owner linked to; never joins anything."""
         if not self.connected:
-            return []
-        return [(d.entity.id, d.name) async for d in self.client.iter_dialogs() if d.is_channel]
-
-    async def select_channel(self, channel_id: int) -> Channel:
-        async for d in self.client.iter_dialogs():
-            if d.is_channel and d.entity.id == channel_id:
-                break
-        else:
-            raise LoginError("Kanal topilmadi yoki unga ruxsat yo'q.")
+            raise LoginError("Avval Telegram akkauntni ulang.")
+        try:
+            found = await self._guard(self._resolve(link))
+        except (errors.RPCError, ValueError):
+            found = None
+        if not isinstance(found, types.Channel):
+            raise LoginError("Kanal topilmadi yoki unga ruxsat yo'q. Yopiq kanal bo'lsa, ulangan akkaunt unga a'zo bo'lsin.")
         async with self.db.tx() as s:
-            channel = await s.get(Channel, channel_id)
+            channel = await s.get(Channel, found.id)
             if channel is None:
-                channel = Channel(id=channel_id, status="idle", last_message_id=0, scanned=0)
+                channel = Channel(id=found.id, status="idle", last_message_id=0, scanned=0)
                 s.add(channel)
-            channel.access_hash, channel.title = d.entity.access_hash, d.name[:512]
-        await self.db.set("channel_id", str(channel_id))
+            channel.access_hash, channel.title = found.access_hash, found.title[:512]
+        await self.db.set("channel_id", str(found.id))
         return channel
+
+    async def _resolve(self, link: str):
+        match = CHANNEL_LINK.search(link.strip())
+        if match is None:
+            raise LoginError("Bu kanal havolasi emas. Namuna: https://t.me/kanal_nomi yoki https://t.me/+AbCd…")
+        if match["id"]:  # a private post link carries no access hash, only the account's own chats have it
+            async for d in self.client.iter_dialogs():
+                if d.is_channel and d.entity.id == int(match["id"]):
+                    return d.entity
+            return None
+        return await self.client.get_entity(
+            f"https://t.me/+{match['invite']}" if match["invite"] else f"@{match['name'] or match['at']}")
 
     async def selected_channel(self) -> Channel | None:
         channel_id = await self.db.get("channel_id")

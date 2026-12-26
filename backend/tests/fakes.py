@@ -7,10 +7,11 @@ from types import SimpleNamespace
 from mutagen.easyid3 import EasyID3
 from telethon import errors
 from telethon.tl.types import (
-    Document, DocumentAttributeAudio, DocumentAttributeFilename, DocumentAttributeVideo,
+    Channel, Document, DocumentAttributeAudio, DocumentAttributeFilename, DocumentAttributeVideo, User,
 )
 
 CHANNEL = 1234567
+LINK = "https://t.me/musiqam"
 START = datetime(2024, 1, 1, tzinfo=timezone.utc)
 
 
@@ -23,6 +24,10 @@ def mp3(seed: int = 0, frames: int = 40, **tags) -> bytes:
         id3.update({k: [v] for k, v in tags.items()})
         id3.save(data)
     return data.getvalue()
+
+
+def channel(id: int, title: str) -> Channel:
+    return Channel(id=id, title=title, photo=None, date=START, access_hash=77)
 
 
 class World:
@@ -130,7 +135,14 @@ class FakeClient:
 
     async def iter_dialogs(self):
         yield SimpleNamespace(is_channel=False, name="Do'stim", entity=SimpleNamespace(id=5))
-        yield SimpleNamespace(is_channel=True, name="Musiqam", entity=SimpleNamespace(id=CHANNEL, access_hash=77))
+        yield SimpleNamespace(is_channel=True, name="Musiqam", entity=channel(CHANNEL, "Musiqam"))
+
+    async def get_entity(self, link):
+        found = {"@musiqam": channel(CHANNEL, "Musiqam"), "https://t.me/+Ab-c_1": channel(CHANNEL, "Musiqam"),
+                 "@boshqa": channel(999, "Boshqa"), "@dostim": User(id=5)}
+        if link not in found:
+            raise ValueError("no such entity")
+        return found[link]
 
     async def iter_messages(self, peer, reverse, min_id):
         assert reverse and peer.channel_id == CHANNEL and peer.access_hash == 77

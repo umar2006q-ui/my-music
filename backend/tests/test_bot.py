@@ -15,7 +15,7 @@ from backend.bot import account, admin, ui
 from backend.bot.setup import create_dispatcher
 from backend.services import backup, devices
 from backend.tests.conftest import OWNER, PG, import_all, rows
-from backend.tests.fakes import CHANNEL
+from backend.tests.fakes import CHANNEL, LINK
 
 ids = itertools.count(1)
 
@@ -173,9 +173,8 @@ async def test_menu_button_leaves_the_wizard(app, bot):
 async def test_channel_import_and_library(app, bot, world):
     world.add("Yulduz - Bahor.mp3")
     await connect(bot)
-    await bot.tap("ch:list:0")
-    assert f"ch:set:{CHANNEL}" in bot.callbacks()
-    assert "Musiqam" in await bot.tap(f"ch:set:{CHANNEL}")
+    assert "havolasini yuboring" in await bot.say(ui.CHANNEL)
+    assert "Musiqam" in await bot.say(LINK)
     assert "eng eski" in await bot.say(ui.START)
     await app.collector.scan()
     await import_all(app)
@@ -191,6 +190,39 @@ async def test_channel_import_and_library(app, bot, world):
     assert "del!1" in bot.callbacks()
     assert "O'chirildi" in await bot.tap("del!1")
     assert (await rows(app))[0].processing_status == "deleted"
+
+
+@pytest.mark.parametrize("link", [
+    "https://t.me/musiqam", "t.me/musiqam/15", "https://t.me/s/musiqam?q=1", "@musiqam", "https://t.me/+Ab-c_1",
+    "https://t.me/joinchat/Ab-c_1", f"https://t.me/c/{CHANNEL}/7", "Kanalim: https://t.me/musiqam"])
+async def test_channel_link_forms(app, bot, link):
+    await connect(bot)
+    assert "Musiqam" in await bot.say(link)  # right after the login, without any button
+    assert (await app.tg.selected_channel()).id == CHANNEL
+
+
+@pytest.mark.parametrize("link", ["musiqam", "salom", "https://t.me/yoqkanal", "@dostim", "https://t.me/c/5/1",
+                                  "https://t.me/+yopiq", "https://example.com/musiqam"])
+async def test_wrong_channel_link_selects_nothing(app, bot, link):
+    await connect(bot)
+    await bot.tap("ch:list:0")
+    assert "❌" in await bot.say(link)
+    assert await app.tg.selected_channel() is None
+    assert "Musiqam" in await bot.say(LINK)  # still waiting for the link
+
+
+async def test_changing_the_channel_stops_the_old_queue(app, bot, world):
+    world.add("a.mp3")
+    await connect(bot)
+    await bot.say(LINK)
+    await app.collector.start()
+    await app.collector.scan()
+    await bot.say("@boshqa")
+    assert await app.downloader.claim() is None
+    await app.collector.start()  # and a channel left in the middle never blocks the report of the next one
+    await bot.say(LINK)
+    await import_all(app)
+    assert any("Import tugadi: 1 ta" in text for text in app.sent)
 
 
 async def test_every_menu_button_answers(app, bot):
@@ -229,7 +261,7 @@ async def test_disconnect_forgets_the_session(app, bot, world):
 async def test_backup_and_restore(app, bot, world, make_app):
     world.add("a.mp3")
     await connect(bot)
-    await app.tg.select_channel(CHANNEL)
+    await app.tg.select_channel(LINK)
     await import_all(app)
     epoch = await app.db.get("epoch")
     await bot.tap("bk:make")

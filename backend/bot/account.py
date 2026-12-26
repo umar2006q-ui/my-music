@@ -253,8 +253,7 @@ async def cancel(call: CallbackQuery, state: FSMContext, app: App):
 
 async def connected(message: Message, state: FSMContext, app: App) -> None:
     await state.clear()
-    await message.answer(f"✅ Ulandi: {await app.db.get('account_name')}\n\nEndi manba kanalni tanlang.",
-                         reply_markup=ui.buttons([("📡 Kanal tanlash", "ch:list:0")]))
+    await message.answer(f"✅ Ulandi: {await app.db.get('account_name')}\n\nEndi musiqa kanalingiz havolasini shu yerga yuboring, masalan https://t.me/kanal_nomi")
 
 
 @router.message(F.text == ui.ACCOUNT)

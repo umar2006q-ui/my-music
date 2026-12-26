@@ -68,15 +68,16 @@ class Downloader:
                 pass
 
     async def claim(self) -> Music | None:
+        channel = await self.tg.selected_channel()
+        source = channel.id if channel and channel.status != "paused" else 0
         async with self.db.tx() as s:
-            paused = select(Channel.id).where(Channel.status == "paused")
             music = await s.scalar(
                 select(Music)
                 .where(
                     Music.download_status == "pending",
                     Music.next_attempt_at <= utcnow(),
-                    # A device waiting for an evicted file is served even while the import is paused.
-                    or_(Music.channel_id.not_in(paused), Music.processing_status == "ready"),
+                    # A device waiting for an evicted file is served even while the import is paused or the channel was changed.
+                    or_(Music.channel_id == source, Music.processing_status == "ready"),
                 )
                 .order_by(Music.live.desc(), Music.message_id)
                 .limit(1)
@@ -175,10 +176,12 @@ class Downloader:
     async def _report_import(self) -> None:
         if await self.db.get("import_report") != "1":
             return
+        channel = await self.tg.selected_channel()
+        if channel is None or channel.status != "completed":
+            return
         async with self.db.read() as s:
-            busy = await s.scalar(select(func.count()).where(Music.download_status.in_(["pending", "downloading"])))
-            scanning = await s.scalar(select(func.count()).where(Channel.status.in_(["running", "paused"])))
-            if busy or scanning:
+            if await s.scalar(select(func.count()).where(
+                    Music.channel_id == channel.id, Music.download_status.in_(["pending", "downloading"]))):
                 return
             ready, failed = [
                 await s.scalar(select(func.count()).where(Music.processing_status == status))

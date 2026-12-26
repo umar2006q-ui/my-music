@@ -37,7 +37,7 @@ Keyingi safar ham `bash my-music.sh`: yangilaydi va ishga tushiradi. Server faqa
 
 1. Botga `/start` yuboring.
 2. **Telegram akkauntni ulash**: API ID, API Hash, telefon raqami, kod, kerak bo'lsa 2FA paroli. Kod faqat **tugmalar bilan** kiritiladi: Telegram chatga yozib yuborilgan kirish kodini bekor qiladi.
-3. **Kanal tanlash** → **To'liq importni boshlash**. Eng eski xabardan boshlanadi, tugagach yangi musiqalar kuzatiladi.
+3. **Manba kanal** → kanalingiz havolasini yuboring (`https://t.me/nom`; yopiq kanal uchun taklif yoki post havolasi) → **To'liq importni boshlash**. Eng eski xabardan boshlanadi, tugagach yangi musiqalar kuzatiladi.
 
 ## Telefon
 

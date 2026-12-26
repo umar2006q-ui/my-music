@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from aiogram import Bot, F, Router
-from aiogram.filters import CommandStart
+from aiogram.filters import CommandStart, StateFilter
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.types import (
@@ -17,7 +17,7 @@ from backend.app import App
 from backend.bot import ui
 from backend.database.models import ErrorLog
 from backend.services import backup, devices, library
-from backend.telegram.service import LoginError
+from backend.telegram.service import CHANNEL_LINK, LoginError
 
 router = Router()
 PAGE = 8
@@ -29,6 +29,7 @@ FIELDS = {"title": "nomi", "artist": "ijrochisi", "album": "albomi"}
 
 
 class Ask(StatesGroup):
+    link = State()
     search = State()
     edit = State()
     restore = State()
@@ -36,7 +37,7 @@ class Ask(StatesGroup):
 
 @router.message(CommandStart())
 async def start(message: Message):
-    await message.answer("MY MUSIC boshqaruvi.\n\n1. Akkauntni ulang\n2. Kanalni tanlang\n3. Importni boshlang\n"
+    await message.answer("MY MUSIC boshqaruvi.\n\n1. Akkauntni ulang\n2. Kanal havolasini yuboring\n3. Importni boshlang\n"
                          "4. «API va qurilmalar» bo'limidan telefonni ulang", reply_markup=ui.menu())
 
 
@@ -49,44 +50,46 @@ async def close(call: CallbackQuery):
 # --- source channel ---
 
 @router.message(F.text == ui.CHANNEL)
-async def channel(message: Message, app: App):
+async def channel(message: Message, state: FSMContext, app: App):
     selected = await app.tg.selected_channel()
     voice = await app.db.get("include_voice") == "1"
     if selected is None:
-        await message.answer("Manba kanal tanlanmagan.", reply_markup=ui.buttons([("📡 Kanal tanlash", "ch:list:0")]))
+        await ask_link(message, state)
         return
     await message.answer(
         f"Kanal: {selected.title}\nID: -100{selected.id}\nHolat: {IMPORT_STATUS[selected.status]}",
         reply_markup=ui.buttons(
-            [("🔁 Almashtirish", "ch:list:0"), ("✔️ Ruxsatni tekshirish", "ch:check")],
+            [("🔁 Almashtirish", "ch:link"), ("✔️ Ruxsatni tekshirish", "ch:check")],
             [(f"🎙 Ovozli xabarlar: {'yoqilgan' if voice else 'o‘chirilgan'}", "ch:voice")],
             [("Kanalni uzish", "ch:unlink")]))
 
 
-@router.callback_query(F.data.startswith("ch:list:"))
-async def channel_list(call: CallbackQuery, app: App):
-    await call.answer()
-    channels = await app.tg.list_channels()
-    if not channels:
-        await call.message.answer("Kanallar topilmadi. Akkaunt ulanganini tekshiring.")
-        return
-    offset = int(call.data.split(":")[2])
-    rows = [[(ui.short(title), f"ch:set:{cid}")] for cid, title in channels[offset:offset + PAGE]]
-    await call.message.edit_text(f"Kanalni tanlang ({len(channels)} ta):",
-                                 reply_markup=ui.buttons(*rows, pager("ch:list:", offset, len(channels))))
+async def ask_link(message: Message, state: FSMContext) -> None:
+    await state.set_state(Ask.link)
+    await message.answer("Kanalingiz havolasini yuboring. Musiqa faqat shu kanaldan olinadi.\n\n"
+                         "Ochiq kanal: https://t.me/kanal_nomi yoki @kanal_nomi\n"
+                         "Yopiq kanal: taklif havolasi (https://t.me/+…) yoki kanaldagi istalgan post havolasi")
 
 
-@router.callback_query(F.data.startswith("ch:set:"))
-async def channel_set(call: CallbackQuery, app: App):
+# ch:list and ch:set are buttons of the old channel list that may still be in the chat.
+@router.callback_query(F.data.regexp(r"^ch:(link|list|set)"))
+async def channel_link(call: CallbackQuery, state: FSMContext):
     await call.answer()
+    await ask_link(call.message, state)
+
+
+@router.message(Ask.link, F.text)
+@router.message(StateFilter(None), F.text.regexp(CHANNEL_LINK, mode="search"))
+async def channel_set(message: Message, state: FSMContext, app: App):
     try:
-        selected = await app.tg.select_channel(int(call.data.split(":")[2]))
+        selected = await app.tg.select_channel(message.text)
     except LoginError as e:
-        await call.message.answer(f"❌ {e}")
+        await message.answer(f"❌ {e}")
         return
+    await state.set_state(None)
     app.collector.wake.set()
-    await call.message.edit_text(f"✅ Tanlandi: {selected.title}\nImport: {IMPORT_STATUS[selected.status]}",
-                                 reply_markup=ui.buttons([("▶️ To'liq importni boshlash", "imp:start")]))
+    await message.answer(f"✅ Tanlandi: {selected.title}\nImport: {IMPORT_STATUS[selected.status]}",
+                         reply_markup=ui.buttons([("▶️ To'liq importni boshlash", "imp:start")]))
 
 
 @router.callback_query(F.data == "ch:check")
@@ -121,7 +124,7 @@ async def begin_import(message: Message, app: App) -> None:
         await message.answer("▶️ Import eng eski xabardan boshlandi.")
         return
     selected = await app.tg.selected_channel()
-    await message.answer(f"Import holati: {IMPORT_STATUS[selected.status]}." if selected else "Avval manba kanalni tanlang.")
+    await message.answer(f"Import holati: {IMPORT_STATUS[selected.status]}." if selected else "Avval «Manba kanal» bo'limida kanal havolasini yuboring.")
 
 
 @router.message(F.text == ui.START)

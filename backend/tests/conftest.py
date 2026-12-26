@@ -9,7 +9,7 @@ from backend.app import App
 from backend.config import Settings
 from backend.database.models import Base, Music, utcnow
 from backend.services import devices
-from backend.tests.fakes import CHANNEL, FakeClient, World
+from backend.tests.fakes import LINK, FakeClient, World
 
 OWNER = 111
 # The suite runs on SQLite; set TEST_DATABASE_URL to run it on PostgreSQL as well.
@@ -68,7 +68,7 @@ async def login(app):
     await app.tg.begin_login(_never)
     await app.tg.send_code("+998901234567")
     assert await app.tg.submit_code("12345")
-    await app.tg.select_channel(CHANNEL)
+    await app.tg.select_channel(LINK)
 
 
 @pytest.fixture
