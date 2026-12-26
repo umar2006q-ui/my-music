@@ -12,6 +12,8 @@ import uz.mymusic.app.data.Api
 import uz.mymusic.app.data.DeviceSyncDto
 import uz.mymusic.app.data.Files
 import uz.mymusic.app.data.HttpException
+import uz.mymusic.app.data.Lyrics
+import uz.mymusic.app.data.LyricsDto
 import uz.mymusic.app.data.MusicDao
 import uz.mymusic.app.data.Prefs
 import uz.mymusic.app.data.SyncState
@@ -43,9 +45,12 @@ class SyncEngine @Inject constructor(
         running.value = true
         try {
             pull()
+            exchangeBackup()
+            fetchLyrics()
             val outcome = download(onDownload)
             save { it.copy(lowStorage = outcome == Outcome.LOW_STORAGE, lastSyncAt = System.currentTimeMillis(), error = null) }
             confirm()
+            fetchLyrics()
             return outcome
         } catch (e: HttpException) {
             val lostAccess = e.code == 401
@@ -69,7 +74,7 @@ class SyncEngine @Inject constructor(
             var page = api.updates(state.cursor)
             val newEpoch = page.epoch != state.epoch
             if (newEpoch && state.cursor > 0) page = api.updates(0)
-            dao.applyPage(state.copy(epoch = page.epoch, cursor = page.cursor), page.items.map { it.toMeta() }, newEpoch)
+            dao.applyPage(state.copy(epoch = page.epoch, cursor = page.cursor), page.items.map { it.toMeta() }, newEpoch, prefs.options.first().manual)
             if (!page.hasMore) break
         }
         // Files on the phone are never touched here, only records that have none.
@@ -101,6 +106,40 @@ class SyncEngine @Inject constructor(
             confirm()
         }
         return outcome
+    }
+
+    /** Lyrics are kept next to the song, so they show without a connection. */
+    private suspend fun fetchLyrics() {
+        for (track in dao.lyricsWanted()) {
+            val text = try {
+                api.lyrics(track.serverId)
+            } catch (e: HttpException) {
+                if (e.code != 404) throw e
+                LyricsDto("", "", "") // remembered, or it would be asked for on every round
+            }
+            dao.saveLyrics(Lyrics(track.sha256, track.lyricsVersion, text.text, text.source))
+        }
+    }
+
+    /** Favourites and playlists exist only on the phone; the server keeps a copy for the next phone. */
+    private suspend fun exchangeBackup() {
+        try {
+            if (!prefs.restored()) {
+                try {
+                    dao.restore(api.backup())
+                } catch (e: HttpException) {
+                    if (e.code != 404) throw e
+                }
+                prefs.setRestored()
+            }
+            val backup = dao.backup()
+            if (backup.hashCode() == prefs.backupHash()) return
+            api.saveBackup(backup)
+            prefs.setBackupHash(backup.hashCode())
+        } catch (e: HttpException) {
+            if (e.code == 401) throw e
+            android.util.Log.w("SyncEngine", "backup was not saved", e) // music must not wait for it
+        }
     }
 
     /** False when the server has to fetch the file from Telegram first. */

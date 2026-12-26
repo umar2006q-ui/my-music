@@ -1,9 +1,13 @@
 package uz.mymusic.app
 
 import android.app.Application
+import android.os.Bundle
+import android.os.SystemClock
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.session.CommandButton
+import androidx.media3.session.MediaBrowser
 import androidx.media3.session.MediaController
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -21,7 +25,9 @@ import org.robolectric.annotation.Config
 import uz.mymusic.app.data.Track
 import uz.mymusic.app.data.TrackMeta
 import uz.mymusic.app.data.TrackState
+import uz.mymusic.app.player.Loop
 import uz.mymusic.app.player.PlaybackService
+import uz.mymusic.app.player.Sleep
 import uz.mymusic.app.player.sha256
 import uz.mymusic.app.player.toMediaItem
 import java.nio.ByteBuffer
@@ -156,5 +162,60 @@ class PlaybackTest {
         controller.prepare()
         repeat(20) { shadowOf(context.mainLooper).idleFor(20, TimeUnit.MILLISECONDS); Thread.sleep(5) }
         assertEquals(0, service.session!!.player.mediaItemCount)
+    }
+
+    @Test
+    fun repeatsBetweenTwoPoints() {
+        play()
+        service.tuner.loop.value = Loop(1000, 2000)
+        controller.seekTo(1900)
+        until("back at A") { controller.currentPosition in 1000L..1500L }
+        controller.seekToNextMediaItem()
+        until("forgotten for the next song") { service.tuner.loop.value == null }
+    }
+
+    @Test
+    fun sleepTimerStopsTheMusic() {
+        play()
+        service.tuner.sleep.value = Sleep(SystemClock.elapsedRealtime() + 300)
+        until("asleep") { !controller.isPlaying && service.tuner.sleep.value == null }
+        assertEquals(1f, service.session!!.player.volume)
+        controller.play()
+        until("playing again") { controller.isPlaying }
+    }
+
+    @Test
+    fun sleepAtTheEndOfTheSong() {
+        tracks.forEach { service.files.track(it).writeBytes(wav(1)) }
+        service.tuner.sleep.value = Sleep(null)
+        play()
+        until("stopped after one") { !controller.isPlaying && service.tuner.sleep.value == null }
+        assertEquals(0, controller.currentMediaItemIndex)
+    }
+
+    @Test
+    fun heartInTheNotificationIsAFavourite() {
+        play()
+        until("button") { controller.mediaButtonPreferences.size == 1 }
+        controller.sendCustomCommand(controller.mediaButtonPreferences[0].sessionCommand!!, Bundle.EMPTY)
+        until("saved") { runBlocking { service.dao.favorites() } == listOf(tracks[0].sha256) }
+        until("filled") { controller.mediaButtonPreferences[0].icon == CommandButton.ICON_HEART_FILLED }
+    }
+
+    @Test
+    fun aCarCanBrowseTheMusic() {
+        val future = MediaBrowser.Builder(context, service.session!!.token).buildAsync()
+        until("browser") { future.isDone }
+        val browser = future.get()
+        fun children(id: String): List<MediaItem> {
+            val result = browser.getChildren(id, 0, 100, null)
+            until(id) { result.isDone }
+            return result.get().value!!
+        }
+        assertEquals(listOf("new", "favorites", "mix", "playlists", "artists"), children("root").map { it.mediaId })
+        assertEquals(listOf("artist/A"), children("artists").map { it.mediaId })
+        assertEquals(tracks.map { it.fileName }.toSet(), children("artist/A").map { it.mediaId }.toSet())
+        assertEquals(3, children("mix").size)
+        browser.release()
     }
 }

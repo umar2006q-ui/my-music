@@ -47,6 +47,10 @@ Keyingi safar ham `bash my-music.sh`: yangilaydi va ishga tushiradi. Server faqa
 
 Ba'zi telefonlar (Xiaomi, Huawei, Samsung) fon ishini cheklaydi: telefon sozlamalarida MY MUSIC uchun batareya cheklovini olib tashlang.
 
+## Subtitrlar
+
+Hech narsa sozlamasangiz ham server mashhur qo'shiqlar matnini bepul bazadan oladi. Qolganini sun'iy intellekt yozishi uchun botda **📝 Subtitrlar** → **🔑 Kalit kiritish** ni bosib, Groq (`gsk_…`, console.groq.com/keys) yoki ElevenLabs (`sk_…`) kalitini yuboring. Matn pleyerda **Matn** tugmasida ko'rinadi.
+
 ## Yangi APK chiqarish
 
 Repo **public** bo'lishi kerak, aks holda ilova relizlarni ko'ra olmaydi. Bir marta GitHub'da **Settings → Secrets and variables → Actions → New repository secret**: nomi `KEYSTORE_PASSWORD`, qiymati imzo kaliti paroli.

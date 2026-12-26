@@ -66,6 +66,7 @@ dependencies {
     implementation("androidx.core:core-ktx:1.20.0")
     implementation("androidx.media3:media3-exoplayer:1.11.2")
     implementation("androidx.media3:media3-session:1.11.2")
+    implementation("androidx.media3:media3-transformer:1.11.2")
     implementation("androidx.room:room-ktx:2.8.5")
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.work:work-runtime:2.12.0")

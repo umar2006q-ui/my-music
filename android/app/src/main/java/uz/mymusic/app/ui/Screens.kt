@@ -21,7 +21,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,13 +30,20 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
+import androidx.compose.material.icons.rounded.Today
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -43,7 +51,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -62,28 +69,35 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.flowOf
 import uz.mymusic.app.BuildConfig
 import uz.mymusic.app.data.Group
+import uz.mymusic.app.data.Look
 import uz.mymusic.app.data.Track
 import uz.mymusic.app.data.TrackState
+import uz.mymusic.app.data.sorted
 import uz.mymusic.app.update.UpdateState
 import java.text.DateFormat
 import java.util.Calendar
 import java.util.Date
 
 /** What every screen needs besides its own data. `bottom` leaves room for the player and navigation bars. */
-class Shell(val vm: AppViewModel, val bottom: PaddingValues, val menu: (Track) -> Unit, val open: (String) -> Unit)
+class Shell(
+    val vm: AppViewModel, val bottom: PaddingValues, val menu: (Track) -> Unit, val open: (String) -> Unit,
+    val selected: Set<String>, val select: (Set<String>) -> Unit,
+)
 
-private fun LazyListScope.tracks(shell: Shell, tracks: List<Track>, current: String?) =
+fun LazyListScope.tracks(shell: Shell, tracks: List<Track>, current: String?) =
     itemsIndexed(tracks, key = { _, t -> t.sha256 }) { i, track ->
         TrackRow(
             track, shell.vm.files.cover(track.sha256), track.sha256 == current,
             { shell.vm.player.play(tracks, i) }, { shell.menu(track) },
-        )
+            if (shell.selected.isEmpty()) null else track.sha256 in shell.selected,
+        ) { shell.select(if (track.sha256 in shell.selected) shell.selected - track.sha256 else shell.selected + track.sha256) }
     }
 
 @Composable
-private fun currentId(shell: Shell) = shell.vm.player.state.collectAsStateWithLifecycle().value.current?.sha256
+fun currentId(shell: Shell) = shell.vm.player.state.collectAsStateWithLifecycle().value.current?.sha256
 
 @Composable
 fun HomeScreen(shell: Shell) {
@@ -118,10 +132,11 @@ fun HomeScreen(shell: Shell) {
         }
         if (filter == 0) item {
             LazyRow(contentPadding = Edge, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                item { Feature("Yangi qo'shilganlar", "Kanalga oxirgi chiqqan ${minOf(all.size, 50)} ta qo'shiq", Lilac, Icons.Rounded.AutoAwesome) { vm.player.play(all.take(50)) } }
+                item { Feature("Yangi qo'shilganlar", "Kanalga oxirgi chiqqan ${minOf(all.size, 50)} ta qo'shiq", Soft, Icons.Rounded.AutoAwesome) { vm.player.play(all.take(50)) } }
+                item { Feature("Kun aralashmasi", "Didingizga qarab, har kuni yangi", Amber, Icons.Rounded.Today) { vm.playSmart("mix") } }
                 item { Feature("Aralash", "Butun kutubxona tasodifiy tartibda", Lime, Icons.Rounded.Shuffle) { vm.player.play(all, all.indices.random(), shuffle = true) } }
                 if (favorites.isNotEmpty()) {
-                    item { Feature("Sevimlilar", "${favorites.size} ta qo'shiq", Amber, Icons.Rounded.Favorite) { vm.player.play(favorites) } }
+                    item { Feature("Sevimlilar", "${favorites.size} ta qo'shiq", Color(0xFFF59CA9), Icons.Rounded.Favorite) { vm.player.play(favorites) } }
                 }
             }
         }
@@ -149,19 +164,19 @@ private fun Feature(title: String, text: String, color: Color, icon: ImageVector
             Text(title, style = MaterialTheme.typography.titleLarge, color = Ink)
             Text(text, Modifier.width(190.dp).padding(top = 4.dp), style = MaterialTheme.typography.bodyMedium, color = Ink.copy(alpha = 0.8f))
             Spacer(Modifier.weight(1f))
-            RoundButton(Icons.Rounded.PlayArrow, "$title: ijro etish", onPlay, size = 56.dp, background = Plum)
+            RoundButton(Icons.Rounded.PlayArrow, "$title: ijro etish", onPlay, size = 56.dp, background = Deep, tint = Color.White)
         }
     }
 }
 
 @Composable
-private fun Banner(text: String, action: String, onClick: () -> Unit) = Row(
+fun Banner(text: String, action: String, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp).clip(RoundedCornerShape(18.dp)).background(Raised)
         .padding(start = 18.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
     Text(text, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-    TextButton(onClick) { Text(action, color = Lime) }
+    TextButton(onClick) { Text(action, color = Glow) }
 }
 
 @Composable
@@ -177,34 +192,48 @@ fun LibraryScreen(shell: Shell, newPlaylist: () -> Unit) {
     val artists by vm.artists.collectAsStateWithLifecycle()
     val albums by vm.albums.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
+    val options by vm.options.collectAsStateWithLifecycle()
     val current = currentId(shell)
+    val songs = remember(library, options.sort, options.reversed) { library.orEmpty().sorted(options.sort, options.reversed) }
+    val list = rememberLazyListState()
     var tab by rememberSaveable { mutableIntStateOf(0) }
     Column {
-        Text("Kutubxona", Modifier.padding(Edge).padding(top = 16.dp), style = MaterialTheme.typography.headlineLarge)
+        Row(Modifier.fillMaxWidth().padding(Edge).padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Kutubxona", Modifier.weight(1f), style = MaterialTheme.typography.headlineLarge)
+            RoundButton(Icons.Rounded.BarChart, "Statistika", { shell.open("stats") })
+        }
         Chips(listOf("Qo'shiqlar", "Ijrochilar", "Albomlar", "Playlistlar"), tab) { tab = it }
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = shell.bottom) {
+        if (tab == 0) SortRow(options) { vm.setOptions(it) }
+        val letters = remember(songs, options.sort) { letters(songs, options.sort) }
+        val strip = tab == 0 && letters.size > 3 && songs.size > 20
+        Box { LazyColumn(Modifier.fillMaxSize().padding(end = if (strip) 24.dp else 0.dp), if (tab == 0) list else rememberLazyListState(), contentPadding = shell.bottom) {
             when (tab) {
-                0 -> tracks(shell, library.orEmpty(), current)
+                0 -> tracks(shell, songs, current)
                 1 -> groups(shell, artists, "artist", CircleShape)
                 2 -> groups(shell, albums, "album", RoundedCornerShape(14.dp))
                 else -> {
                     item {
                         ListRow({ RoundButton(Icons.Rounded.Add, "Yangi playlist", newPlaylist, size = 56.dp) }, "Yangi playlist", null, newPlaylist)
                     }
+                    items(Smart.entries, key = { it.key }) {
+                        ListRow({ PlaylistIcon(it.icon) }, it.title, it.hint) { shell.open("list/smart/${it.key}") }
+                    }
                     items(playlists, key = { it.id }) {
-                        ListRow({ PlaylistIcon() }, it.name, "${it.count} ta qo'shiq") { shell.open("list/playlist/${it.id}") }
+                        ListRow({ PlaylistIcon(Icons.AutoMirrored.Rounded.PlaylistPlay) }, it.name, "${it.count} ta qo'shiq") { shell.open("list/playlist/${it.id}") }
                     }
                 }
             }
             val empty = when (tab) { 0 -> library?.isEmpty() == true; 1 -> artists.isEmpty(); 2 -> albums.isEmpty(); else -> false }
             if (empty) item { Empty("Bu yer hozircha bo'sh", "Musiqa yuklab olingach paydo bo'ladi.") }
         }
+            if (strip) LetterStrip(letters, list, Modifier.align(Alignment.CenterEnd).padding(shell.bottom))
+        }
     }
 }
 
 @Composable
-private fun PlaylistIcon() = Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Lilac), Alignment.Center) {
-    Icon(Icons.AutoMirrored.Rounded.PlaylistPlay, null, tint = Plum)
+private fun PlaylistIcon(icon: ImageVector) = Box(Modifier.size(56.dp).clip(RoundedCornerShape(14.dp)).background(Lilac), Alignment.Center) {
+    Icon(icon, null, tint = Plum)
 }
 
 private fun LazyListScope.groups(shell: Shell, groups: List<Group>, kind: String, shape: RoundedCornerShape) =
@@ -215,7 +244,7 @@ private fun LazyListScope.groups(shell: Shell, groups: List<Group>, kind: String
     }
 
 @Composable
-private fun ListRow(leading: @Composable () -> Unit, title: String, subtitle: String?, onClick: () -> Unit) = Row(
+fun ListRow(leading: @Composable () -> Unit, title: String, subtitle: String?, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 8.dp),
     Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
 ) {
@@ -233,14 +262,22 @@ fun TrackListScreen(shell: Shell, kind: String, key: String, back: () -> Unit) {
     val library by vm.library.collectAsStateWithLifecycle()
     val playlists by vm.playlists.collectAsStateWithLifecycle()
     val inPlaylist by remember(key) { vm.playlist(key.toLongOrNull() ?: 0) }.collectAsStateWithLifecycle(emptyList())
+    val smart by remember(kind, key) { if (kind == "smart") vm.smart(key) else flowOf(emptyList()) }.collectAsStateWithLifecycle(emptyList())
     val shown = when (kind) {
         "artist" -> library.orEmpty().filter { it.artist == key }
         "album" -> library.orEmpty().filter { it.album == key }
+        "smart" -> smart
         else -> inPlaylist
     }
-    val title = if (kind == "playlist") playlists.firstOrNull { it.id.toString() == key }?.name.orEmpty() else key
+    val title = when (kind) {
+        "playlist" -> playlists.firstOrNull { it.id.toString() == key }?.name.orEmpty()
+        "smart" -> Smart.entries.firstOrNull { it.key == key }?.title.orEmpty()
+        else -> key
+    }
     val current = currentId(shell)
     var removing by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    if (renaming) InputDialog("Playlist nomi", listOf("Nomi" to title), { renaming = false }) { vm.renamePlaylist(key.toLong(), it[0]); renaming = false }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = shell.bottom) {
         item {
             Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -248,6 +285,7 @@ fun TrackListScreen(shell: Shell, kind: String, key: String, back: () -> Unit) {
                 Spacer(Modifier.weight(1f))
                 if (kind == "playlist") {
                     TextButton({ removing = !removing }) { Text(if (removing) "Tayyor" else "Tahrirlash") }
+                    IconButton({ renaming = true }) { Icon(Icons.Rounded.Edit, "Nomini o'zgartirish", tint = Muted) }
                     IconButton({ vm.deletePlaylist(key.toLong()); back() }) { Icon(Icons.Rounded.Delete, "Playlistni o'chirish", tint = Muted) }
                 }
             }
@@ -258,13 +296,16 @@ fun TrackListScreen(shell: Shell, kind: String, key: String, back: () -> Unit) {
                 RoundButton(Icons.Rounded.Shuffle, "Aralash ijro", { vm.player.play(shown, shown.indices.random(), shuffle = true) }, size = 56.dp)
             }
         }
-        if (removing) items(shown, key = { it.sha256 }) { track ->
+        if (removing) itemsIndexed(shown, key = { _, t -> t.sha256 }) { i, track ->
+            fun move(to: Int) = vm.reorder(key.toLong(), shown.map { it.sha256 }.toMutableList().apply { add(to, removeAt(i)) })
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(track.title, Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                IconButton({ move(i - 1) }, enabled = i > 0) { Icon(Icons.Rounded.KeyboardArrowUp, "${track.title}: yuqoriga") }
+                IconButton({ move(i + 1) }, enabled = i < shown.lastIndex) { Icon(Icons.Rounded.KeyboardArrowDown, "${track.title}: pastga") }
                 IconButton({ vm.removeFromPlaylist(key.toLong(), track) }) { Icon(Icons.Rounded.Close, "${track.title}: playlistdan olib tashlash") }
             }
         } else tracks(shell, shown, current)
-        if (shown.isEmpty()) item { Empty("Bo'sh", "Qo'shiq yonidagi uch nuqta orqali playlistga qo'shing.") }
+        if (shown.isEmpty()) item { Empty("Bo'sh", if (kind == "smart") "Musiqa tinglagan sari o'zi to'lib boradi." else "Qo'shiq yonidagi uch nuqta orqali playlistga qo'shing.") }
     }
 }
 
@@ -295,6 +336,7 @@ fun SearchScreen(shell: Shell) {
 fun DownloadsScreen(shell: Shell) {
     val vm = shell.vm
     val queue by vm.queue.collectAsStateWithLifecycle()
+    val available by vm.available.collectAsStateWithLifecycle()
     val done by vm.downloaded.collectAsStateWithLifecycle()
     val pending by vm.pending.collectAsStateWithLifecycle()
     val state by vm.syncState.collectAsStateWithLifecycle()
@@ -350,15 +392,36 @@ fun DownloadsScreen(shell: Shell) {
                 if (active != null) LinearProgressIndicator({ active.done.toFloat() / active.size.coerceAtLeast(1) }, Modifier.fillMaxWidth())
             }
         }
-        if (queue.isEmpty()) item { Empty("Navbat bo'sh", "Kanalga yangi musiqa chiqsa, o'zi yuklab olinadi.") }
+        if (available.isNotEmpty()) {
+            item {
+                Heading("Telefonda yo'q qo'shiqlar")
+                Text("Keraklisini tanlab yuklab oling.", Modifier.padding(Edge), color = Muted, style = MaterialTheme.typography.bodyMedium)
+                TextButton({ vm.download(available) }, Modifier.padding(horizontal = 8.dp)) { Text("Hammasini yuklash (${size(available.sumOf { it.size })})") }
+            }
+            items(available, key = { it.sha256 }) { track ->
+                Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(track.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                        Text("${track.artist.ifEmpty { "Noma'lum ijrochi" }}  •  ${size(track.size)}", maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = Muted)
+                    }
+                    IconButton({ vm.download(listOf(track)) }) { Icon(Icons.Rounded.Download, "${track.title}: yuklash", tint = Lilac) }
+                }
+            }
+        }
+        if (queue.isEmpty() && available.isEmpty()) item { Empty("Navbat bo'sh", "Kanalga yangi musiqa chiqsa, o'zi yuklab olinadi.") }
     }
 }
 
 @Composable
-private fun Stat(label: String, value: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+fun Stat(label: String, value: String) = Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
     Text(label, color = Muted, style = MaterialTheme.typography.bodyMedium)
     Text(value, style = MaterialTheme.typography.titleSmall)
 }
+
+@Composable
+private fun Tool(text: String, onClick: () -> Unit) = Text(
+    text, Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 20.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyLarge,
+)
 
 @Composable
 fun SettingsScreen(shell: Shell) {
@@ -385,17 +448,28 @@ fun SettingsScreen(shell: Shell) {
             }
 
             Heading("Yuklab olish")
-            Row(
-                Modifier.fillMaxWidth().toggleable(options.wifiOnly, role = Role.Switch) { vm.setOptions(options.copy(wifiOnly = it)) }
-                    .padding(horizontal = 20.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text("Faqat Wi-Fi orqali", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Switch(options.wifiOnly, null)
-            }
+            Toggle("Faqat Wi-Fi orqali", null, options.wifiOnly) { vm.setOptions(options.copy(wifiOnly = it)) }
+            Toggle("Faqat tanlaganlarim yuklansin", "Yangi qo'shiqlar «Yuklashlar» bo'limida kutib turadi", options.manual) { vm.setOptions(options.copy(manual = it)) }
             Text("Telefonda doim bo'sh qoladigan joy", Modifier.padding(Edge).padding(top = 8.dp), style = MaterialTheme.typography.bodyLarge)
             val limits = listOf(512, 1024, 2048, 5120)
             Chips(limits.map { if (it < 1024) "$it MB" else "${it / 1024} GB" }, limits.indexOf(options.minFreeMb)) { vm.setOptions(options.copy(minFreeMb = limits[it])) }
+
+            Heading("Ko'rinish")
+            Chips(listOf("Tungi", "To'liq qora", "Yorug'"), options.look.ordinal) { vm.setOptions(options.copy(look = Look.entries[it])) }
+            Row(Modifier.padding(Edge).padding(top = 8.dp), Arrangement.spacedBy(12.dp)) {
+                Accents.forEachIndexed { i, accent ->
+                    Box(
+                        Modifier.size(48.dp).clip(CircleShape).background(accent.soft)
+                            .selectable(i == options.accent, role = Role.RadioButton) { vm.setOptions(options.copy(accent = i)) },
+                        Alignment.Center,
+                    ) { Icon(Icons.Rounded.Check, accent.name, tint = if (i == options.accent) accent.deep else Color.Transparent) }
+                }
+            }
+
+            Heading("Kutubxonani tartibga solish")
+            Tool("O'xshash nusxalarni topish") { shell.open("duplicates") }
+            Tool("Nomlarni tozalash") { shell.open("names") }
+            Tool("Statistika") { shell.open("stats") }
 
             Heading("Ilova versiyasi")
             Text("MY MUSIC ${BuildConfig.VERSION_NAME}", Modifier.padding(Edge), style = MaterialTheme.typography.bodyLarge)

@@ -156,4 +156,71 @@ class SyncEngineTest {
         sync()
         assertTrue(f.files.track(library().single()).exists())
     }
+
+    @Test
+    fun songDeletedByTheUserStaysAwayUntilChosen() = runBlocking {
+        val song = server.add(1); server.add(2)
+        sync()
+        f.files.track(library().first { it.sha256 == song.sha }).delete()
+        f.dao.setState(song.sha, TrackState.REMOVED)
+        server.requests.clear()
+        server.songs[0].apply { title = "Yangi nom"; revision = 3 }
+        sync()
+        server.epoch = "two" // not even a restored server brings it back
+        sync()
+        assertFalse(server.requests.any { it.endsWith("/download") })
+        assertEquals(listOf("Yangi nom"), f.dao.available().first().map { it.title })
+        assertEquals(1, library().size)
+        f.dao.setState(song.sha, TrackState.PENDING)
+        sync()
+        assertEquals(2, library().size)
+    }
+
+    @Test
+    fun onlyChosenSongsAreDownloadedInManualMode() = runBlocking {
+        server.add(1)
+        sync()
+        f.prefs.setOptions(Options(manual = true))
+        val song = server.add(2); server.add(3)
+        sync()
+        assertEquals(1, library().size)
+        assertEquals(listOf(3L, 2L), f.dao.available().first().map { it.serverId })
+        f.dao.setState(song.sha, TrackState.PENDING)
+        sync()
+        assertEquals(2, library().size)
+        f.dao.releaseHeld()
+        sync()
+        assertEquals(3, library().size)
+    }
+
+    @Test
+    fun lyricsArriveOnceAndFollowChanges() = runBlocking {
+        val song = server.add(1).apply { lyrics = 1 }
+        sync()
+        assertEquals("[00:01.00]1", f.dao.lyrics(song.sha).first()!!.text)
+        sync()
+        assertEquals(1, server.requests.count { it.endsWith("/lyrics") })
+        song.apply { lyrics = 2; revision = 2 }
+        sync()
+        assertEquals("[00:01.00]2", f.dao.lyrics(song.sha).first()!!.text)
+    }
+
+    @Test
+    fun aNewPhoneGetsFavoritesAndPlaylistsBack() = runBlocking {
+        val a = server.add(1); val b = server.add(2)
+        sync()
+        f.dao.toggleFavorite(a.sha)
+        val id = f.dao.createPlaylist(Playlist(name = "Yo'lda"))
+        listOf(b, a).forEach { f.dao.addToPlaylist(id, it.sha) }
+        sync()
+        val saved = server.backup
+        sync()
+        assertEquals(2, server.requests.count { it == "device/backup" } - 1) // one look, two saves, nothing on the last round
+        val fresh = Fixture()
+        fresh.prefs.setServer(f.prefs.server.first())
+        assertEquals(Outcome.COMPLETE, fresh.engine().sync())
+        assertEquals(listOf(a.sha), fresh.dao.favorites())
+        assertEquals(listOf(b.sha, a.sha), fresh.dao.playlist(1).first().map { it.sha256 })
+        assertEquals(saved, server.backup)
+    }
 }

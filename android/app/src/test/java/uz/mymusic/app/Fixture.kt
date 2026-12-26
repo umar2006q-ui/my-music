@@ -35,7 +35,7 @@ class PlainCipher : TokenCipher() {
     override fun decrypt(text: String) = text.drop(1)
 }
 
-class Song(val id: Long, val data: ByteArray, var title: String = "Song $id", var deleted: Boolean = false, var revision: Long = id) {
+class Song(val id: Long, val data: ByteArray, var title: String = "Song $id", var deleted: Boolean = false, var revision: Long = id, var lyrics: Int = 0) {
     val sha = MessageDigest.getInstance("SHA-256").digest(data).joinToString("") { "%02x".format(it) }
 }
 
@@ -52,6 +52,7 @@ class FakeServer : Dispatcher() {
     var evicted = false
     var down = false
     var lastDeviceReport = ""
+    var backup: String? = null
 
     fun add(id: Long, size: Int = 1000) = Song(id, ByteArray(size) { (it * id + id).toByte() }).also { songs += it }
 
@@ -70,6 +71,10 @@ class FakeServer : Dispatcher() {
                 json(updates(page.take(2), cursor, page.size > 2))
             }
             path == "device/sync" -> { lastDeviceReport = request.body!!.utf8(); json("{}") }
+            path == "device/backup" && request.method == "PUT" -> { backup = request.body!!.utf8(); json("", 204) }
+            path == "device/backup" && backup != null -> json(backup!!)
+            path.endsWith("/lyrics") && songs.any { "music/${it.id}/lyrics" == path && it.lyrics > 0 } ->
+                json("""{"source":"lrclib","language":"","text":"[00:01.00]${songs.first { "music/${it.id}/lyrics" == path }.lyrics}"}""")
             path == "device/acknowledge" -> {
                 val items = AppJson.parseToJsonElement(request.body!!.utf8()).jsonObject["items"]!!.jsonArray
                 items.forEach { item ->
@@ -93,7 +98,7 @@ class FakeServer : Dispatcher() {
                     put("id", song.id); put("title", song.title); put("artist", "Artist"); put("album", ""); put("duration", 1.5)
                     put("format", "mp3"); put("mime_type", "audio/mpeg"); put("file_size", song.data.size); put("sha256", song.sha)
                     put("filename", "a.mp3"); put("published_at", "2024-01-01T00:0${song.id}:00Z"); put("revision", song.revision)
-                    put("deleted", song.deleted)
+                    put("deleted", song.deleted); put("lyrics_version", song.lyrics)
                 }
             }
         }

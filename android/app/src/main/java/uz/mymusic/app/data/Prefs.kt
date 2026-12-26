@@ -25,7 +25,14 @@ import javax.inject.Singleton
 
 data class Server(val url: String, val token: String)
 
-data class Options(val minFreeMb: Int = 1024, val wifiOnly: Boolean = false)
+enum class Look { DARK, BLACK, LIGHT }
+
+/** `manual`: only the songs the user picks are downloaded. `eq` and `accent` are positions in their lists. */
+data class Options(
+    val minFreeMb: Int = 1024, val wifiOnly: Boolean = false, val manual: Boolean = false,
+    val fade: Boolean = false, val level: Boolean = false, val eq: Int = 0,
+    val look: Look = Look.DARK, val accent: Int = 0, val sort: Sort = Sort.NEW, val reversed: Boolean = false,
+)
 
 @Serializable
 data class SavedQueue(val items: List<String>, val index: Int, val position: Long)
@@ -72,18 +79,36 @@ class Prefs @Inject constructor(private val store: DataStore<Preferences>, priva
         val token = p[TOKEN]?.let(cipher::decrypt)
         p[URL]?.let { url -> token?.let { Server(url, it) } }
     }
-    val options = store.data.map { Options(it[MIN_FREE] ?: 1024, it[WIFI_ONLY] ?: false) }
+    val options = store.data.map {
+        Options(
+            it[MIN_FREE] ?: 1024, it[WIFI_ONLY] ?: false, it[MANUAL] ?: false, it[FADE] ?: false, it[LEVEL] ?: false, it[EQ] ?: 0,
+            Look.entries.getOrElse(it[LOOK] ?: 0) { Look.DARK }, it[ACCENT] ?: 0,
+            Sort.entries.getOrElse(it[SORT] ?: 0) { Sort.NEW }, it[REVERSED] ?: false,
+        )
+    }
 
     suspend fun setServer(server: Server?) {
         val token = server?.let { cipher.encrypt(it.token) }
         store.edit {
+            it.remove(RESTORED)
+            it.remove(BACKUP)
             if (server == null) { it.remove(URL); it.remove(TOKEN) } else { it[URL] = server.url; it[TOKEN] = token!! }
         }
     }
 
     suspend fun setOptions(options: Options) {
-        store.edit { it[MIN_FREE] = options.minFreeMb; it[WIFI_ONLY] = options.wifiOnly }
+        store.edit {
+            it[MIN_FREE] = options.minFreeMb; it[WIFI_ONLY] = options.wifiOnly; it[MANUAL] = options.manual
+            it[FADE] = options.fade; it[LEVEL] = options.level; it[EQ] = options.eq
+            it[LOOK] = options.look.ordinal; it[ACCENT] = options.accent; it[SORT] = options.sort.ordinal; it[REVERSED] = options.reversed
+        }
     }
+
+    /** Whether this server's backup was already looked at, and what this phone saved there last. */
+    suspend fun restored() = store.data.first()[RESTORED] ?: false
+    suspend fun setRestored() { store.edit { it[RESTORED] = true } }
+    suspend fun backupHash() = store.data.first()[BACKUP]
+    suspend fun setBackupHash(hash: Int) { store.edit { it[BACKUP] = hash } }
 
     suspend fun saveQueue(queue: SavedQueue) {
         store.edit { it[QUEUE] = Json.encodeToString(queue) }
@@ -102,6 +127,16 @@ class Prefs @Inject constructor(private val store: DataStore<Preferences>, priva
         val TOKEN = stringPreferencesKey("token")
         val MIN_FREE = intPreferencesKey("min_free_mb")
         val WIFI_ONLY = booleanPreferencesKey("wifi_only")
+        val MANUAL = booleanPreferencesKey("manual")
+        val FADE = booleanPreferencesKey("fade")
+        val LEVEL = booleanPreferencesKey("level")
+        val EQ = intPreferencesKey("eq")
+        val LOOK = intPreferencesKey("look")
+        val ACCENT = intPreferencesKey("accent")
+        val SORT = intPreferencesKey("sort")
+        val REVERSED = booleanPreferencesKey("reversed")
+        val RESTORED = booleanPreferencesKey("restored")
+        val BACKUP = intPreferencesKey("backup_hash")
         val QUEUE = stringPreferencesKey("queue")
         val UPDATE_CHECK = longPreferencesKey("update_checked_at")
     }

@@ -29,6 +29,8 @@ Bot, Telethon mijozi, ishchilar va API bitta Python jarayonida (`backend/main.py
 | `PATCH music/{id}/metadata`, `DELETE music/{id}` | |
 | `GET music/{id}/download` | `Range`, `ETag` = SHA-256; 503 = fayl Telegramdan qayta olinmoqda |
 | `GET sync/updates?cursor=`, `sync/status` | o'zgarishlar lentasi |
+| `GET music/{id}/lyrics`, `POST music/{id}/lyrics` | LRC matn; `POST` qayta yozdiradi (409 = kalit yo'q) |
+| `PUT`/`GET device/backup` | sevimlilar va playlistlar nusxasi |
 | `POST device/sync`, `device/acknowledge`, `GET device/storage` | |
 | `GET library/stats`, `library/download-queue`, `system/status` | |
 
@@ -36,11 +38,19 @@ Bot, Telethon mijozi, ishchilar va API bitta Python jarayonida (`backend/main.py
 
 ## Android
 
-`SyncEngine`: lentani olish → joyni tekshirish → `.part` ga yuklash → hajm va SHA-256 → nomini almashtirish → bazaga yozish → serverga tasdiq. `SyncWorker` uni har 15 daqiqada (Android ruxsat bergan paytda) va ilova ochiq payti har 2 daqiqada ishga tushiradi. Joy chegaradan kam bo'lsa navbat to'xtaydi va keyingi safar tekshiriladi. Ilovada musiqa faylini o'chiradigan kod yo'q.
+`SyncEngine`: lentani olish → joyni tekshirish → `.part` ga yuklash → hajm va SHA-256 → nomini almashtirish → bazaga yozish → serverga tasdiq. `SyncWorker` uni har 15 daqiqada (Android ruxsat bergan paytda) va ilova ochiq payti har 2 daqiqada ishga tushiradi. Joy chegaradan kam bo'lsa navbat to'xtaydi va keyingi safar tekshiriladi. Musiqa fayli faqat foydalanuvchi «Telefondan o'chirish»ni tasdiqlaganda o'chadi (`REMOVED`) va o'zi qayta yuklanmaydi. «Faqat tanlaganlarim» yoqilsa yangi qo'shiqlar `HELD` holatida kutadi.
 
 Baza kaliti server ID'si emas, fayl SHA-256'i. Shuning uchun server almashsa ham sevimlilar va playlistlar saqlanadi.
 
-`PlaybackService` (Media3 `MediaSessionService`) fon ijrosi, bildirishnoma, qulf ekrani va quloqchin tugmalarini boshqaradi. Navbat va joy saqlanadi.
+`PlaybackService` (Media3 `MediaLibraryService`, Android Auto uchun ham) fon ijrosi, bildirishnoma, qulf ekrani va quloqchin tugmalarini boshqaradi. Navbat va joy saqlanadi.
+
+`Tuner` uyqu taymeri va A-B takrorni ekran bilan xizmat o'rtasida bo'lishadi. `Leveler` ovozni tenglashtiradi. «Silliq o'tish» ovozni qo'shiq oxirida pasaytirib, boshida ko'taradi (ikki qo'shiq ustma-ust chalinmaydi).
+
+## Subtitrlar
+
+`LyricsWorker` har bir tayyor qo'shiq uchun avval bepul [LRCLIB](https://lrclib.net) bazasidan aynan shu yozuvni (nom, ijrochi, davomiylik ±3 s) izlaydi. Topilmasa va egasi botda kalit kiritgan bo'lsa, fayl Groq (Whisper) yoki ElevenLabs (Scribe) xizmatiga yuboriladi. Til o'zi aniqlanadi, tarjima qilinmaydi. Kalit shifrlangan holda saqlanadi, limiti tugasa ish bir marta ogohlantirib to'xtaydi. Tayyor matn `revision` lentasi orqali telefonga boradi va oflayn ko'rinadi.
+
+Tashqariga chiqadigan ma'lumot: LRCLIB'ga qo'shiq nomi va ijrochisi, kalit kiritilsa tanlangan xizmatga audio fayl. Botdagi «📝 Subtitrlar» → «⏸ To'xtatish» ikkalasini ham o'chiradi.
 
 ## Xavfsizlik
 

@@ -21,13 +21,14 @@ data class MusicDto(
     val id: Long, val title: String, val artist: String, val album: String, val duration: Double,
     val format: String, @SerialName("file_size") val size: Long, val sha256: String,
     @SerialName("published_at") val publishedAt: String, val deleted: Boolean = false,
+    @SerialName("lyrics_version") val lyricsVersion: Int = 0,
 ) {
     fun toMeta(): TrackMeta {
         // Both become part of a file name.
         if (!SHA.matches(sha256) || !FORMAT.matches(format)) throw IOException("Server noto'g'ri ma'lumot yubordi")
         return TrackMeta(
             sha256, id, title, artist, album, duration, format, size, OffsetDateTime.parse(publishedAt).toInstant().toEpochMilli(),
-            deleted, "$title $artist $album".lowercase(),
+            deleted, "$title $artist $album".lowercase(), lyricsVersion,
         )
     }
 
@@ -63,6 +64,15 @@ data class AckListDto(val items: List<AckDto>)
 @Serializable
 data class MetadataDto(val title: String, val artist: String, val album: String)
 
+@Serializable
+data class LyricsDto(val source: String, val language: String, val text: String)
+
+@Serializable
+data class PlaylistDto(val name: String, val tracks: List<String>)
+
+@Serializable
+data class BackupDto(val favorites: List<String>, val playlists: List<PlaylistDto>)
+
 class HttpException(val code: Int) : IOException("Server javobi: $code")
 
 val AppJson = Json { ignoreUnknownKeys = true; explicitNulls = false }
@@ -85,6 +95,14 @@ class Api @Inject constructor(private val http: OkHttpClient, private val prefs:
 
     suspend fun editMetadata(id: Long, metadata: MetadataDto) =
         send(request("music/$id/metadata").patch(body(metadata)).build()) {}
+
+    suspend fun lyrics(id: Long): LyricsDto = send(request("music/$id/lyrics").build()) { AppJson.decodeFromString(it) }
+
+    suspend fun redoLyrics(id: Long) = send(request("music/$id/lyrics").post("".toRequestBody()).build()) {}
+
+    suspend fun backup(): BackupDto = send(request("device/backup").build()) { AppJson.decodeFromString(it) }
+
+    suspend fun saveBackup(backup: BackupDto) = send(request("device/backup").put(body(backup)).build()) {}
 
     /** The caller closes the response. `from` > 0 asks to resume, valid only for the same content. */
     suspend fun download(track: Track, from: Long): Response {

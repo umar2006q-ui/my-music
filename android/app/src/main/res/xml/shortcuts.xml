@@ -1,0 +1,8 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="shuffle" android:icon="@drawable/ic_shuffle" android:shortcutShortLabel="@string/shuffle">
+        <intent android:action="uz.mymusic.app.SHUFFLE" android:targetClass="uz.mymusic.app.MainActivity" android:targetPackage="uz.mymusic.app" />
+    </shortcut>
+    <shortcut android:shortcutId="favorites" android:icon="@drawable/ic_heart" android:shortcutShortLabel="@string/favorites">
+        <intent android:action="uz.mymusic.app.FAVORITES" android:targetClass="uz.mymusic.app.MainActivity" android:targetPackage="uz.mymusic.app" />
+    </shortcut>
+</shortcuts>

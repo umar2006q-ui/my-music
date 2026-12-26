@@ -15,28 +15,36 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
 import uz.mymusic.app.data.Track
 import java.io.File
 import java.util.Locale
@@ -54,21 +62,32 @@ fun size(bytes: Long): String {
 
 fun clock(ms: Long): String = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
+val LocalCoverEpoch = compositionLocalOf { 0 }
+
 @Composable
 fun Cover(file: File, id: String, size: Dp, modifier: Modifier = Modifier, corner: Dp = 14.dp) {
     Box(
         modifier.size(size).clip(RoundedCornerShape(corner)).background(coverBrush(id)), contentAlignment = Alignment.Center,
     ) {
         Icon(Icons.Rounded.MusicNote, null, Modifier.size(size * 0.42f), Color.White.copy(alpha = 0.55f))
-        AsyncImage(file, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+        // A picture the user has just replaced keeps its file name, so the memory cache needs another key.
+        val epoch = LocalCoverEpoch.current
+        val context = LocalContext.current
+        val picture = remember(file, epoch) { ImageRequest.Builder(context).data(file).memoryCacheKey("${file.path}#$epoch").build() }
+        AsyncImage(picture, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
     }
 }
 
 @Composable
-fun TrackRow(track: Track, cover: File, playing: Boolean, onClick: () -> Unit, onMenu: () -> Unit) {
+fun TrackRow(
+    track: Track, cover: File, playing: Boolean, onClick: () -> Unit, onMenu: () -> Unit, selected: Boolean? = null, onSelect: () -> Unit = {},
+) {
     Row(
-        Modifier.fillMaxWidth()
-            .combinedClickable(onLongClickLabel = "Amallar", onLongClick = onMenu, onClickLabel = "Ijro etish", onClick = onClick)
+        Modifier.fillMaxWidth().background(if (selected == true) Lilac.copy(alpha = 0.2f) else Color.Transparent)
+            .combinedClickable(
+                onLongClickLabel = "Tanlash", onLongClick = onSelect, onClickLabel = if (selected == null) "Ijro etish" else "Tanlash",
+                onClick = if (selected == null) onClick else onSelect,
+            )
             .padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
         Arrangement.spacedBy(14.dp), Alignment.CenterVertically,
     ) {
@@ -76,14 +95,19 @@ fun TrackRow(track: Track, cover: File, playing: Boolean, onClick: () -> Unit, o
         Column(Modifier.weight(1f), Arrangement.spacedBy(3.dp)) {
             Text(
                 track.title, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (playing) Lime else Color.White,
+                color = if (playing) Glow else Bright,
             )
             Text(
                 listOf(track.artist.ifEmpty { "Noma'lum ijrochi" }, clock((track.duration * 1000).toLong())).joinToString("  •  "),
                 style = MaterialTheme.typography.bodyMedium, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
         }
-        IconButton(onMenu) { Icon(Icons.Rounded.MoreVert, "${track.title}: amallar", tint = Muted) }
+        if (selected != null) IconButton(onSelect) {
+            Icon(
+                if (selected) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                "${track.title}: ${if (selected) "tanlangan" else "tanlanmagan"}", tint = if (selected) Lilac else Muted,
+            )
+        } else IconButton(onMenu) { Icon(Icons.Rounded.MoreVert, "${track.title}: amallar", tint = Muted) }
     }
 }
 
@@ -100,7 +124,7 @@ fun Chips(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
                     .selectable(on, role = Role.Tab) { onSelect(i) }
                     .heightIn(min = 48.dp).padding(horizontal = 20.dp),
                 Alignment.Center,
-            ) { Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Ink else Color(0xFFD0D0DC)) }
+            ) { Text(text, style = MaterialTheme.typography.labelLarge, color = if (on) Ink else Bright) }
         }
     }
 }
@@ -108,11 +132,23 @@ fun Chips(items: List<String>, selected: Int, onSelect: (Int) -> Unit) {
 @Composable
 fun RoundButton(
     icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, size: Dp = 48.dp,
-    background: Color = Raised, tint: Color = Color.White,
+    background: Color = Raised, tint: Color = Bright,
 ) = Box(
     modifier.size(size).clip(CircleShape).background(background).clickable(onClickLabel = label, role = Role.Button, onClick = onClick),
     Alignment.Center,
 ) { Icon(icon, label, Modifier.size(size * 0.46f), tint) }
+
+@Composable
+fun Toggle(text: String, hint: String?, on: Boolean, onChange: (Boolean) -> Unit) = Row(
+    Modifier.fillMaxWidth().toggleable(on, role = Role.Switch, onValueChange = onChange).padding(horizontal = 20.dp, vertical = 12.dp),
+    Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+) {
+    Column(Modifier.weight(1f)) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+        hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Muted) }
+    }
+    Switch(on, null)
+}
 
 @Composable
 fun Heading(text: String, modifier: Modifier = Modifier) =

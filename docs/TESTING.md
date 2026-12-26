@@ -14,9 +14,9 @@ Testlar haqiqiy Telegram akkauntiga ulanmaydi: `backend/tests/fakes.py` xotirada
 
 | To'plam | O'tdi | Yiqildi | O'tkazib yuborildi |
 |---|---|---|---|
-| Server, SQLite | 77 | 0 | 0 |
-| Server, PostgreSQL 16 | 75 | 0 | 2 (faqat SQLite uchun) |
-| Android (Robolectric) | 22 | 0 | 1 (pastdagi e2e) |
+| Server, SQLite | 101 | 0 | 0 |
+| Server, PostgreSQL 16 | 99 | 0 | 2 (faqat SQLite uchun) |
+| Android (Robolectric) | 41 | 0 | 1 (pastdagi e2e) |
 | Ilova ↔ haqiqiy server (e2e) | 1 | 0 | 0 |
 
 | Talab | Test |
@@ -29,6 +29,10 @@ Testlar haqiqiy Telegram akkauntiga ulanmaydi: `backend/tests/fakes.py` xotirada
 | Baza yaxlitligi, migratsiya, zaxira | `test_core.py`, `test_bot.py` |
 | Android sinxronlash, uzilish, buzuq fayl, joy yetmasligi | `SyncEngineTest` |
 | Oflayn ijro, boshqaruv, navbatni tiklash | `PlaybackTest` |
+| Subtitrlar, telefon zaxirasi | `test_lyrics.py`, `SyncEngineTest` |
+| Eski bazadan yangisiga o'tish | `MigrationTest` |
+| Saralash, nusxalar, kun aralashmasi, ovoz tenglashtirish, matn vaqtlari | `PicksTest` |
+| Uyqu taymeri, A-B, bildirishnomadagi yurak, avtomobil ro'yxati | `PlaybackTest` |
 | O'zini yangilash | `UpdaterTest` |
 | Ekranlar | `ScreensTest` (rasmlar: `android/app/build/screens`) |
 
@@ -39,6 +43,8 @@ Testlar haqiqiy Telegram akkauntiga ulanmaydi: `backend/tests/fakes.py` xotirada
 
 ## Tekshirilmagan
 
+- Groq xizmati haqiqiy kalit bilan sinalmagan (faqat hujjatdagi javob shakli); ElevenLabs qisqa yaponcha nutqda sinalgan, qo'shiqda aniqligi o'lchanmagan.
+- Android Auto haqiqiy avtomobilda.
 - Haqiqiy Telegram akkaunti va kanali: buning uchun egasining kodi kerak.
 - Haqiqiy telefon: ovoz sifati, qulf ekrani ko'rinishi, quloqchin, ishlab chiqaruvchining batareya cheklovlari.
 - Ilova ichidan yangilashning oxirgi qadami (tizim o'rnatuvchisi oynasi) haqiqiy GitHub relizi bilan.
