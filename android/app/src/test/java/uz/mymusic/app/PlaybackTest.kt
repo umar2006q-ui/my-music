@@ -2,6 +2,7 @@ package uz.mymusic.app
 
 import android.app.Application
 import androidx.media3.common.MediaItem
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.test.core.app.ApplicationProvider
@@ -40,8 +41,9 @@ class PlaybackTest {
         val deadline = System.nanoTime() + 20_000_000_000
         while (!condition()) {
             check(System.nanoTime() < deadline) { "timed out: $what" }
-            shadowOf(context.mainLooper).idleFor(20, TimeUnit.MILLISECONDS)
-            Thread.sleep(2)
+            // Same pace as real time: loading happens on real threads, and a faster clock would outrun it.
+            shadowOf(context.mainLooper).idleFor(5, TimeUnit.MILLISECONDS)
+            Thread.sleep(5)
         }
     }
 
@@ -60,7 +62,7 @@ class PlaybackTest {
             service.dao.upsert((1..3).map { TrackMeta("$it".repeat(64), it.toLong(), "Song $it", "A", "", 2.0, "wav", 1, it.toLong(), false, "") })
             tracks = service.dao.tracks((1..3).map { "$it".repeat(64) }).sortedBy { it.serverId }
             tracks.forEach {
-                service.files.track(it).writeBytes(wav(2))
+                service.files.track(it).writeBytes(wav(60))
                 service.dao.setState(it.sha256, TrackState.DONE)
             }
         }
@@ -83,10 +85,22 @@ class PlaybackTest {
 
     @Test
     fun playsTheWholeQueueOfflineAndRecordsHistory() {
+        tracks.forEach { service.files.track(it).writeBytes(wav(1)) }
+        // Robolectric's audio output swallows sound at once, so the order is taken from the player's own events.
+        val events = mutableListOf<String>()
+        service.session!!.player.addListener(object : Player.Listener {
+            override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
+                events += "${mediaItem?.mediaId?.first()}:$reason"
+            }
+
+            override fun onPlayerErrorChanged(error: PlaybackException?) {
+                error?.let { events += "error ${it.errorCodeName} ${it.cause}" }
+            }
+        })
         play()
-        assertEquals(tracks[0].sha256, controller.currentMediaItem!!.sha256)
         until("end of queue") { controller.playbackState == Player.STATE_ENDED }
-        assertEquals(null, controller.playerError)
+        val auto = Player.MEDIA_ITEM_TRANSITION_REASON_AUTO
+        assertEquals(listOf("1:${Player.MEDIA_ITEM_TRANSITION_REASON_PLAYLIST_CHANGED}", "2:$auto", "3:$auto"), events)
         until("history") { runBlocking { service.dao.history().first() }.map { it.serverId } == listOf(3L, 2L, 1L) }
     }
 
@@ -97,6 +111,8 @@ class PlaybackTest {
         until("paused") { !controller.isPlaying }
         controller.seekTo(1500)
         until("seek") { controller.currentPosition == 1500L }
+        // The session tells the controller which commands are allowed a moment after the queue changes.
+        until("next allowed") { controller.isCommandAvailable(Player.COMMAND_SEEK_TO_NEXT) }
         controller.seekToNext()
         until("next") { controller.currentMediaItemIndex == 1 && controller.isCommandAvailable(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM) }
         controller.seekToPreviousMediaItem()
