@@ -31,8 +31,9 @@ if [ ! -f .env ]; then
     (umask 077; printf '%s\n' "BOT_TOKEN=$token" "OWNER_ID=$owner" \
         "PUBLIC_URL=http://127.0.0.1:8000" "API_HOST=127.0.0.1" > .env)
 fi
-[ -x .venv/bin/python ] || python3 -m venv .venv
-.venv/bin/pip install -q --disable-pip-version-check -r requirements.txt || .venv/bin/python -c "import telethon, aiogram, fastapi, psycopg"
+echo "Kutubxonalar tekshirilmoqda. Birinchi safar sekin internetda 10-20 daqiqa ketishi mumkin, oynani yopmang."
+[ -x .venv/bin/pip ] || python3 -m venv .venv  # pip comes last, so an interrupted venv is built again
+.venv/bin/pip install --disable-pip-version-check -r requirements.txt || .venv/bin/python -c "import telethon, aiogram, fastapi, psycopg"
 trap 'exit 0' INT TERM
 echo "Server ishlayapti. Botga /start yuboring. To'xtatish: Ctrl+C. Bu oynani yopmang."
 until .venv/bin/python -m backend.main; do echo "Server to'xtadi, 10 soniyadan keyin qayta ishga tushadi."; sleep 10; done
