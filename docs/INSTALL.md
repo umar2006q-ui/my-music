@@ -22,6 +22,17 @@ Serverni yangilash: `sudo ./deployment/scripts/update.sh`.
 
 PostgreSQL kerak bo'lsa: `.env` da `POSTGRES_PASSWORD` ni to'ldiring va `sudo ./deployment/scripts/compose.sh up -d` ni ishga tushiring. SQLite bazasi o'zi ko'chmaydi: importni qaytadan boshlaysiz.
 
+## VPS o'rniga telefonda (Termux)
+
+Termux'ni [F-Droid](https://f-droid.org/packages/com.termux/) dan o'rnating va unda:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/umar2006q-ui/my-music/main/deployment/scripts/termux.sh -o my-music.sh
+bash my-music.sh
+```
+
+Keyingi safar ham `bash my-music.sh`: yangilaydi va ishga tushiradi. Server faqat shu telefondagi ilovaga xizmat qiladi (`127.0.0.1`) va Termux ochiq turganda ishlaydi. Musiqa telefonda ikki marta saqlanadi: serverda va ilovada; «Xotira» bo'limida saqlash muddatini qo'ying. Termux o'chirilsa, server ma'lumotlari ham o'chadi.
+
 ## Bot
 
 1. Botga `/start` yuboring.
