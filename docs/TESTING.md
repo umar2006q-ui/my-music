@@ -16,7 +16,7 @@ Testlar haqiqiy Telegram akkauntiga ulanmaydi: `backend/tests/fakes.py` xotirada
 |---|---|---|---|
 | Server, SQLite | 101 | 0 | 0 |
 | Server, PostgreSQL 16 | 99 | 0 | 2 (faqat SQLite uchun) |
-| Android (Robolectric) | 41 | 0 | 1 (pastdagi e2e) |
+| Android (Robolectric) | 42 | 0 | 1 (pastdagi e2e) |
 | Ilova ↔ haqiqiy server (e2e) | 1 | 0 | 0 |
 
 | Talab | Test |

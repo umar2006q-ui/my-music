@@ -184,6 +184,19 @@ class PlaybackTest {
         until("playing again") { controller.isPlaying }
     }
 
+    /** The time may come while a song is still loading; the music must not go on all night because of that. */
+    @Test
+    fun sleepTimerThatEndsWhileLoadingStopsTheMusic() {
+        controller.setMediaItems(tracks.map { it.toMediaItem(service.files) })
+        controller.play()
+        until("wants to play") { service.session!!.player.playWhenReady }
+        service.tuner.sleep.value = Sleep(SystemClock.elapsedRealtime() - 1)
+        controller.prepare()
+        until("asleep") { !controller.playWhenReady && service.tuner.sleep.value == null }
+        controller.play()
+        until("playing again") { controller.isPlaying }
+    }
+
     @Test
     fun sleepAtTheEndOfTheSong() {
         tracks.forEach { service.files.track(it).writeBytes(wav(1)) }

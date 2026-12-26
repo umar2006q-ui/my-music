@@ -157,7 +157,6 @@ class PlaybackService : MediaLibraryService() {
 
     /** Runs only while something plays. */
     private suspend fun tick(player: ExoPlayer) {
-        tuner.sleep.value?.at?.let { if (SystemClock.elapsedRealtime() >= it) tuner.sleep.value = null } // it passed during a pause
         while (true) {
             val position = player.currentPosition
             tuner.loop.value?.let { if (it.to != null && position >= it.to) player.seekTo(it.from) }
@@ -352,6 +351,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
             if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) tuner.sleep.value = null
+            // Only a timer that ran out during a pause is dropped here; one that ran out while loading still stops the music.
+            tuner.sleep.value?.at?.let { if (playWhenReady && SystemClock.elapsedRealtime() >= it) tuner.sleep.value = null }
         }
 
         override fun onPlaybackStateChanged(playbackState: Int) {
